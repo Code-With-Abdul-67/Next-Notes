@@ -4,7 +4,7 @@ import { authOptions } from "@/backend/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-const API_BASE = "https://token.sensenova.cn/v1";
+const API_BASE = "https://token.sensenova.ai/v1";
 const NORA_MODEL = "sensenova-6.8-flash-lite";
 
 /**
