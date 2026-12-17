@@ -72,10 +72,10 @@ export default function NoraSection() {
     setInput("");
     setSending(true);
     try {
-      const { reply, keyIndex } = await askNora(prompt);
+      const { reply } = await askNora(prompt);
       setMessages((m) => [
         ...m,
-        { role: "assistant", text: `${reply}\n\n_(answered by key #${keyIndex + 1})_` },
+        { role: "assistant", text: reply },
       ]);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -117,10 +117,6 @@ export default function NoraSection() {
               </p>
             </div>
           </div>
-          <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            Live
-          </span>
         </div>
       </div>
 
