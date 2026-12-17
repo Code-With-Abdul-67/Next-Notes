@@ -9,6 +9,8 @@ import {
   Send,
   Loader2,
   RefreshCw,
+  Sparkles,
+  Wand2,
 } from "lucide-react";
 import {
   NORA_MAX_KEY_POOL,
@@ -21,6 +23,7 @@ import {
   getKeyStatus,
   checkAllKeyStatuses,
   askNora,
+  runNotesAction,
   KeyStatusDot,
   type KeyStatus,
 } from "@/frontend/lib/nora";
@@ -99,6 +102,25 @@ export default function NoraSection() {
     }
   };
 
+  const runTemplate = async (action: "summarize" | "grammar") => {
+    if (sending) return;
+    const label =
+      action === "summarize" ? "Summarize all notes" : "Fix grammar in notes";
+    setError(null);
+    setMessages((m) => [...m, { role: "user", text: label }]);
+    setSending(true);
+    try {
+      const { reply } = await runNotesAction(action);
+      setMessages((m) => [...m, { role: "assistant", text: reply }]);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setMessages((m) => [...m, { role: "assistant", text: `⚠️ ${msg}` }]);
+    } finally {
+      setSending(false);
+      setStatuses(getKeyPool().keys.map((k) => getKeyStatus(k)));
+    }
+  };
+
   return (
     <div className="max-w-3xl mx-auto w-full space-y-6 pb-24 md:pb-16">
       {/* Hero */}
@@ -162,6 +184,28 @@ export default function NoraSection() {
             </div>
           )}
           <div ref={chatEndRef} />
+        </div>
+
+        {/* Template quick-actions — one click runs a note-wide action */}
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => runTemplate("summarize")}
+            disabled={sending}
+            title="Nora reads all your notes and gives one organized summary"
+            className="flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-medium text-white/70 bg-white/5 border border-white/10 hover:bg-accent-soft hover:text-accent hover:border-accent/30 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Sparkles size={13} className="text-accent" />
+            Summarize all notes
+          </button>
+          <button
+            onClick={() => runTemplate("grammar")}
+            disabled={sending}
+            title="Nora reviews all your notes and returns the corrected text"
+            className="flex items-center gap-1.5 px-3 h-9 rounded-xl text-xs font-medium text-white/70 bg-white/5 border border-white/10 hover:bg-accent-soft hover:text-accent hover:border-accent/30 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Wand2 size={13} className="text-accent" />
+            Fix grammar in notes
+          </button>
         </div>
 
         <div className="flex items-center gap-2">

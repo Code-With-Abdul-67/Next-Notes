@@ -271,7 +271,56 @@ export async function askNora(prompt: string): Promise<NoraReply> {
   throw new Error(lastError || "No usable API keys available.");
 }
 
-// ─── Subscriptions / helpers ────────────────────────────────────────────────
+export type NoraNotesAction = "summarize" | "grammar";
+
+/**
+ * Run a note-wide template action (summarize all notes / fix grammar in notes).
+ * The server gathers the notes and builds the prompt; this walks the same
+ * if/else key ladder as askNora, falling through on 429/401/403.
+ */
+export async function runNotesAction(
+  action: NoraNotesAction
+): Promise<NoraReply> {
+  const pool = getKeyPool().keys;
+  let lastError = "";
+  for (let i = 0; i < pool.length; i++) {
+    const key = pool[i];
+    if (!key) continue;
+    try {
+      const res = await fetch("/api/nora/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, key }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 200 && data.reply) {
+        setKeyStatus(key, "green");
+        return { reply: data.reply as string, keyIndex: i };
+      }
+      if (res.status === 429) {
+        setKeyStatus(key, "red");
+        setKeyStatusError(key, "rate limit exhausted (429)");
+        lastError = "key exhausted (429)";
+        continue;
+      }
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        setKeyStatus(key, "red");
+        const err = (data.error as string) || `key rejected (${res.status})`;
+        setKeyStatusError(key, err);
+        lastError = err;
+        continue;
+      }
+      setKeyStatus(key, "yellow");
+      setKeyStatusError(key, (data.error as string) || `HTTP ${res.status}`);
+      lastError = (data.error as string) || `HTTP ${res.status}`;
+    } catch (e) {
+      setKeyStatus(key, "yellow");
+      setKeyStatusError(key, String(e));
+      lastError = String(e);
+    }
+  }
+  throw new Error(lastError || "No usable API keys available.");
+}
 
 export function subscribeKeys(cb: () => void): () => void {
   if (typeof window === "undefined") return () => {};
