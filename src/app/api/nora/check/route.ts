@@ -4,11 +4,11 @@ import { authOptions } from "@/backend/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
+const API_BASE = "https://token.sensenova.cn/v1";
 
 /**
- * Nora AI — key health proxy.
- * The browser POSTs { key }; this route asks Google's models endpoint
+ * Nora AI — key health proxy (SenseNova).
+ * The browser POSTs { key }; this route probes SenseNova's /models endpoint
  * server-side and returns { status, httpStatus }. Routing through the server
  * avoids CORS/browser-blocking issues the client-side call can hit.
  */
@@ -22,12 +22,13 @@ export async function POST(request: Request) {
     if (!key || typeof key !== "string" || !key.trim()) {
       return NextResponse.json({ error: "API key is required" }, { status: 400 });
     }
-    const res = await fetch(`${API_BASE}/models?key=${encodeURIComponent(key)}`, {
+    const res = await fetch(`${API_BASE}/models`, {
       method: "GET",
+      headers: { Authorization: `Bearer ${key}` },
     });
     let status: "green" | "yellow" | "red" = "yellow";
     if (res.status === 200) status = "green";
-    else if (res.status === 429 || res.status === 400 || res.status === 403)
+    else if (res.status === 401 || res.status === 403 || res.status === 429)
       status = "red";
     return NextResponse.json(
       { status, httpStatus: res.status },

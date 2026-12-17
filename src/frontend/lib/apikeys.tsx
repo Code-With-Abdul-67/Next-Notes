@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Nora AI agent — the Gemini key engine.
+ * Nora AI agent — the SenseNova key engine.
  *
  * This module owns the API key pool for the Nora agent:
  *  - up to 10 slots, filled first by the user's imported keys (localStorage),
@@ -19,7 +19,7 @@ import defaultKeys from "./apikeys.json";
 export const NORA_MAX_KEY_POOL = 10;
 export const NORA_MAX_IMPORT_KEYS = 10;
 export const NORA_GITHUB_URL = "https://github.com/Code-With-Abdul-67/Next-Notes";
-export const NORA_MODEL = "gemini-2.0-flash";
+export const NORA_MODEL = "sensenova-6.8-flash-lite";
 
 export type KeyStatus = "green" | "yellow" | "red" | "unknown";
 

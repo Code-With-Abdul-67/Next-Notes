@@ -137,7 +137,7 @@ export default function NoraSection() {
         <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1">
           {messages.length === 0 && (
             <p className="text-xs text-white/35 italic py-2">
-              Ask Nora anything — she answers using the first healthy Gemini key
+              Ask Nora anything — she answers using the first healthy SenseNova key
               in the ladder. Send a message to test your key.
             </p>
           )}
@@ -194,7 +194,7 @@ export default function NoraSection() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <KeyRound size={16} className="text-accent" />
-            <h3 className="text-sm font-bold text-white">Gemini Key Pool</h3>
+            <h3 className="text-sm font-bold text-white">SenseNova Key Pool</h3>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-[11px] text-white/40 font-mono">
@@ -267,7 +267,7 @@ export default function NoraSection() {
             Keys are consumed <span className="text-white/80 font-medium">one after another</span>{" "}
             through an if/else ladder — when a key hits its rate limit, Nora
             automatically falls through to the next one. You can import up to{" "}
-            {NORA_MAX_IMPORT_KEYS} of your own Gemini keys; the rest of the pool
+            {NORA_MAX_IMPORT_KEYS} of your own SenseNova keys; the rest of the pool
             is filled by the 10 defaults in apikeys.json.
           </p>
         </div>

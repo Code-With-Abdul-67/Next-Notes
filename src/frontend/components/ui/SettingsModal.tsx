@@ -76,7 +76,7 @@ export default function SettingsModal({
   const [isSavingName, setIsSavingName] = useState(false);
   const [nameSavedSuccess, setNameSavedSuccess] = useState(false);
 
-  // Nora AI — Gemini key pool
+  // Nora AI — SenseNova key pool
   const [importedKeys, setImportedKeys] = useState<string[]>([]);
   const [keyInput, setKeyInput] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
@@ -419,7 +419,7 @@ export default function SettingsModal({
                         <div className="min-w-0">
                           <p className="text-sm font-bold text-white">Nora AI Agent</p>
                           <p className="text-[11px] text-white/45 truncate">
-                            Gemini API keys · {NORA_MAX_KEY_POOL}-key pool · if/else ladder
+                            SenseNova API keys · {NORA_MAX_KEY_POOL}-key pool · if/else ladder
                           </p>
                         </div>
                       </div>
@@ -494,12 +494,12 @@ export default function SettingsModal({
                     {/* Add key */}
                     <div className="space-y-2">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-white/30">
-                        Add your own Gemini keys ({importedKeys.length}/{NORA_MAX_IMPORT_KEYS})
+                        Add your own SenseNova keys ({importedKeys.length}/{NORA_MAX_IMPORT_KEYS})
                       </p>
                       <div className="flex items-center gap-2">
                         <Input
                           type="password"
-                          placeholder="Paste Gemini API key (AIza…)"
+                          placeholder="Paste SenseNova API key (sk-…)"
                           value={keyInput}
                           onChange={(e) => { setKeyInput(e.target.value); setKeyError(null); }}
                           onKeyDown={(e) => e.key === "Enter" && handleAddKey()}
