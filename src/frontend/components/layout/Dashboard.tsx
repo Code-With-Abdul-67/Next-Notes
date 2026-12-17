@@ -632,7 +632,7 @@ export default function Dashboard() {
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
               {/* Unified search bar — the single focal point of the header */}
-              {currentView !== "vault" && (
+              {currentView !== "vault" && currentView !== "nora" && (
                 <div className="relative flex items-center w-full sm:w-80">
                   {/* Sort — quiet icon tucked left of search, only on note views */}
                   {currentView !== "bin" && currentView !== "todos" && (
@@ -721,7 +721,7 @@ export default function Dashboard() {
           </div>
 
           {/* Tag filter bar — shown when tags exist in current view */}
-          {currentView !== "bin" && allTags.length > 0 && (
+          {currentView !== "bin" && currentView !== "nora" && allTags.length > 0 && (
             <div className="flex items-center gap-2 mt-3 overflow-x-auto pb-1 scrollbar-hide">
               <Tag size={12} className="text-white/30 shrink-0" />
               {allTags.map((tag) => (

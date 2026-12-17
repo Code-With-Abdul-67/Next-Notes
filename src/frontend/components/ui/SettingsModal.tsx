@@ -26,6 +26,7 @@ import {
   Bot,
   KeyRound,
   Plus,
+  RefreshCw,
 } from "lucide-react";
 import { NITRO_THEMES, useNitroTheme } from "@/frontend/context/ThemeContext";
 import { motion } from "framer-motion";
@@ -34,10 +35,15 @@ import {
   NORA_MAX_KEY_POOL,
   addApiKey,
   getImportedKeys,
+  getKeyPool,
+  getKeyStatus,
+  checkAllKeyStatuses,
   remainingSlots,
   removeApiKey,
   subscribeKeys,
   maskKey,
+  KeyStatusDot,
+  type KeyStatus,
 } from "@/frontend/lib/nora";
 
 interface SettingsModalProps {
@@ -75,9 +81,14 @@ export default function SettingsModal({
   const [keyInput, setKeyInput] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
   const [keyAdded, setKeyAdded] = useState(false);
+  const [keyStatuses, setKeyStatuses] = useState<KeyStatus[]>([]);
+  const [checkingKeys, setCheckingKeys] = useState(false);
 
   useEffect(() => {
-    const sync = () => setImportedKeys(getImportedKeys());
+    const sync = () => {
+      setImportedKeys(getImportedKeys());
+      setKeyStatuses(getKeyPool().keys.map((k) => getKeyStatus(k)));
+    };
     sync();
     return subscribeKeys(sync);
   }, []);
@@ -100,6 +111,16 @@ export default function SettingsModal({
   const handleRemoveKey = (index: number) => {
     removeApiKey(index);
     setKeyError(null);
+  };
+
+  const handleCheckKeys = async () => {
+    setCheckingKeys(true);
+    try {
+      await checkAllKeyStatuses();
+    } finally {
+      setCheckingKeys(false);
+      setKeyStatuses(getKeyPool().keys.map((k) => getKeyStatus(k)));
+    }
   };
 
   const initials = (displayName || user.name || "U")
@@ -408,7 +429,7 @@ export default function SettingsModal({
                     </div>
 
                     {/* Progress bar — the limit left for the API keys */}
-                    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 space-y-2">
+                    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] text-white/45 flex items-center gap-1.5">
                           <KeyRound size={12} className="text-accent" />
@@ -424,9 +445,52 @@ export default function SettingsModal({
                           style={{ width: `${poolPct}%` }}
                         />
                       </div>
+
+                      {/* Per-key health — green / yellow / red from Google */}
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-[11px] text-white/45 flex items-center gap-1.5">
+                          Key health (checked against Google)
+                        </span>
+                        <button
+                          onClick={handleCheckKeys}
+                          disabled={checkingKeys}
+                          className="flex items-center gap-1 px-2 h-7 rounded-lg text-[11px] font-medium text-white/60 bg-white/5 border border-white/10 hover:text-white hover:bg-white/10 transition-all disabled:opacity-50"
+                        >
+                          <RefreshCw size={11} className={checkingKeys ? "animate-spin" : ""} />
+                          {checkingKeys ? "Checking…" : "Check keys"}
+                        </button>
+                      </div>
+                      <div className="flex gap-1">
+                        {getKeyPool().keys.map((k, i) => {
+                          const st = keyStatuses[i] || getKeyStatus(k);
+                          const color =
+                            !k
+                              ? "bg-white/[0.06]"
+                              : st === "green"
+                              ? "bg-emerald-400"
+                              : st === "yellow"
+                              ? "bg-amber-400"
+                              : st === "red"
+                              ? "bg-red-500"
+                              : "bg-white/20";
+                          return (
+                            <div
+                              key={i}
+                              title={`slot ${i + 1}: ${k ? st : "empty"}`}
+                              className={`flex-1 h-2.5 rounded-full ${color} transition-colors duration-500`}
+                            />
+                          );
+                        })}
+                      </div>
+                      <div className="flex items-center gap-2.5 text-[10px] text-white/40">
+                        <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> ok</span>
+                        <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> warn</span>
+                        <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-500" /> exhausted</span>
+                      </div>
+
                       <p className="text-[10px] text-white/35 leading-relaxed">
                         Keys are consumed one after another through an if/else ladder — when a
-                        key hits its limit, Nora falls through to the next one.
+                        key hits its limit (429), Nora falls through to the next one automatically.
                       </p>
                     </div>
 
@@ -483,6 +547,7 @@ export default function SettingsModal({
                             className="flex items-center gap-2 px-3 py-2 rounded-xl bg-accent-soft border border-accent"
                           >
                             <KeyRound size={12} className="text-accent shrink-0" />
+                            <KeyStatusDot status={getKeyStatus(key)} />
                             <span className="flex-1 min-w-0 font-mono text-xs text-white/70 truncate">
                               {maskKey(key)}
                             </span>

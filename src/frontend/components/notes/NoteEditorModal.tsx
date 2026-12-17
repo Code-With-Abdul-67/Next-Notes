@@ -120,6 +120,9 @@ export default function NoteEditorModal({
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "draft">("idle");
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Tracks whether the user actually changed anything since opening the note.
+  // Autosave only runs after a real edit, never on open (see triggerAutoSave).
+  const [dirty, setDirty] = useState(false);
   const isNewNote = !note;
 
   // Load note or draft on open
@@ -155,6 +158,7 @@ export default function NoteEditorModal({
       setPreviewMode(false);
       setShowColorPicker(false);
       setShowTemplates(false);
+      setDirty(false);
     }, 0);
   }, [note, isOpen, defaultLocked]);
 
@@ -165,15 +169,16 @@ export default function NoteEditorModal({
     autoSaveTimer.current = setTimeout(async () => {
       setAutoSaveStatus("saving");
       await onSave(note!.id, title, content, isPinned, isLocked, color, tags.join(","));
+      setDirty(false);
       setAutoSaveStatus("saved");
       setTimeout(() => setAutoSaveStatus("idle"), 2000);
     }, 1500);
   }, [isNewNote, isOpen, note, title, content, isPinned, isLocked, color, tags, onSave]);
 
   useEffect(() => {
-    if (!isNewNote && isOpen) triggerAutoSave();
+    if (!isNewNote && isOpen && dirty) triggerAutoSave();
     return () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current); };
-  }, [triggerAutoSave, isNewNote, isOpen]);
+  }, [triggerAutoSave, isNewNote, isOpen, dirty]);
 
   // Draft auto-save for new notes
   useEffect(() => {
@@ -211,6 +216,7 @@ export default function NoteEditorModal({
     const tag = raw.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "").slice(0, 24);
     if (tag && !tags.includes(tag) && tags.length < 8) {
       setTags((prev) => [...prev, tag]);
+      setDirty(true);
     }
     setTagInput("");
   };
@@ -357,7 +363,7 @@ export default function NoteEditorModal({
                             key={String(opt.value)}
                             type="button"
                             aria-label={opt.label}
-                            onClick={() => { setColor(opt.value); setShowColorPicker(false); }}
+                            onClick={() => { setColor(opt.value); setShowColorPicker(false); setDirty(true); }}
                             className={`w-7 h-7 rounded-lg border-2 transition-all duration-150 ${opt.cls} ${
                               color === opt.value ? "border-white scale-110" : "border-transparent hover:scale-105"
                             }`}
@@ -384,7 +390,7 @@ export default function NoteEditorModal({
                 <button
                   type="button"
                   aria-label={isPinned ? "Unpin Note" : "Pin Note"}
-                  onClick={() => setIsPinned(!isPinned)}
+                  onClick={() => { setIsPinned(!isPinned); setDirty(true); }}
                   className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-200 ${
                     isPinned ? "text-purple-400 bg-purple-500/10" : "text-white/30 hover:text-white hover:bg-white/5"
                   }`}
@@ -396,7 +402,7 @@ export default function NoteEditorModal({
                 <button
                   type="button"
                   aria-label={isLocked ? "Unlock Note" : "Lock Note"}
-                  onClick={() => setIsLocked(!isLocked)}
+                  onClick={() => { setIsLocked(!isLocked); setDirty(true); }}
                   className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-200 ${
                     isLocked ? "text-amber-400 bg-amber-500/10" : "text-white/30 hover:text-amber-400 hover:bg-amber-500/10"
                   }`}
@@ -412,7 +418,7 @@ export default function NoteEditorModal({
                 placeholder="Enter note title..."
                 variant="flat"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => { setTitle(e.target.value); setDirty(true); }}
                 classNames={{
                   inputWrapper: "glass-input text-white",
                   input: "text-white text-base font-semibold placeholder:text-white/30",
@@ -432,7 +438,7 @@ export default function NoteEditorModal({
                     <button
                       type="button"
                       aria-label={`Remove tag ${tag}`}
-                      onClick={() => setTags((prev) => prev.filter((t) => t !== tag))}
+                      onClick={() => { setTags((prev) => prev.filter((t) => t !== tag)); setDirty(true); }}
                       className="text-purple-400/60 hover:text-purple-300 transition-colors"
                     >
                       <X size={10} />
@@ -480,7 +486,7 @@ export default function NoteEditorModal({
                   minRows={10}
                   maxRows={18}
                   value={content}
-                  onChange={(e) => setContent(e.target.value)}
+                  onChange={(e) => { setContent(e.target.value); setDirty(true); }}
                   classNames={{
                     inputWrapper: "glass-input text-white",
                     input: "text-white text-sm placeholder:text-white/20 leading-relaxed font-mono",

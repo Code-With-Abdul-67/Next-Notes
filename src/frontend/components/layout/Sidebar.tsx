@@ -52,15 +52,6 @@ const NAV_ITEMS = [
     sheenColor: "via-amber-400/[0.10]",
   },
   {
-    id: "bin" as const,
-    label: "Recycle Bin",
-    icon: Trash2,
-    activeClass: "bg-red-500/20 text-red-300 border-red-500/20 shadow-red-500/5",
-    hoverClass: "hover:bg-red-500/10 hover:text-red-200 hover:border-red-500/10",
-    iconActive: "text-red-400",
-    sheenColor: "via-red-400/[0.10]",
-  },
-  {
     id: "nora" as const,
     label: "Nora AI",
     icon: Bot,
@@ -68,6 +59,15 @@ const NAV_ITEMS = [
     hoverClass: "hover:bg-fuchsia-500/10 hover:text-fuchsia-200 hover:border-fuchsia-500/10",
     iconActive: "text-fuchsia-400",
     sheenColor: "via-fuchsia-400/[0.10]",
+  },
+  {
+    id: "bin" as const,
+    label: "Recycle Bin",
+    icon: Trash2,
+    activeClass: "bg-red-500/20 text-red-300 border-red-500/20 shadow-red-500/5",
+    hoverClass: "hover:bg-red-500/10 hover:text-red-200 hover:border-red-500/10",
+    iconActive: "text-red-400",
+    sheenColor: "via-red-400/[0.10]",
   },
 ] as const;
 
