@@ -23,6 +23,7 @@ export type KeyStatus = "green" | "yellow" | "red" | "unknown";
 
 const IMPORTED_STORAGE_KEY = "next_notes_nora_api_keys";
 const STATUS_STORAGE_KEY = "next_notes_nora_key_statuses";
+const ERROR_STORAGE_KEY = "next_notes_nora_key_errors";
 const CHANGE_EVENT = "nora-keys-changed";
 
 // ─── Imported keys (localStorage, max NORA_MAX_IMPORT_KEYS) ────────────────
@@ -152,9 +153,32 @@ export function getKeyStatus(key: string | null): KeyStatus {
   return getKeyStatuses()[key] || "unknown";
 }
 
+/** Last error (e.g. "Forbidden") reported by the provider for a key. */
+export function getKeyStatusError(key: string | null): string {
+  if (!key || typeof window === "undefined") return "";
+  try {
+    const map = JSON.parse(localStorage.getItem(ERROR_STORAGE_KEY) || "{}");
+    return map[key] || "";
+  } catch {
+    return "";
+  }
+}
+
+function setKeyStatusError(key: string, err: string) {
+  if (typeof window === "undefined" || !key) return;
+  try {
+    const map = JSON.parse(localStorage.getItem(ERROR_STORAGE_KEY) || "{}");
+    if (err) map[key] = err;
+    else delete map[key];
+    localStorage.setItem(ERROR_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
- * Ask Google what the status of a key is. A cheap GET on the models endpoint
- * returns 200 (healthy), 429 (quota exhausted), 400/403 (invalid/forbidden).
+ * Ask SenseNova what the status of a key is. The /models probe returns 200
+ * (healthy), 401/403 (forbidden/invalid), 429 (quota exhausted).
  */
 export async function checkKeyStatus(key: string): Promise<KeyStatus> {
   try {
@@ -167,9 +191,14 @@ export async function checkKeyStatus(key: string): Promise<KeyStatus> {
     const status: KeyStatus =
       data.status === "green" || data.status === "red" ? data.status : "yellow";
     setKeyStatus(key, status);
+    setKeyStatusError(
+      key,
+      status === "green" ? "" : (data.error as string) || `HTTP ${data.httpStatus}`
+    );
     return status;
-  } catch {
+  } catch (e) {
     setKeyStatus(key, "yellow");
+    setKeyStatusError(key, String(e));
     return "yellow";
   }
 }
@@ -219,18 +248,23 @@ export async function askNora(prompt: string): Promise<NoraReply> {
       }
       if (res.status === 429) {
         setKeyStatus(key, "red");
+        setKeyStatusError(key, "rate limit exhausted (429)");
         lastError = "key exhausted (429)";
         continue;
       }
-      if (res.status === 400 || res.status === 403) {
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
         setKeyStatus(key, "red");
-        lastError = `key rejected (${res.status})`;
+        const err = (data.error as string) || `key rejected (${res.status})`;
+        setKeyStatusError(key, err);
+        lastError = err;
         continue;
       }
       setKeyStatus(key, "yellow");
+      setKeyStatusError(key, (data.error as string) || `HTTP ${res.status}`);
       lastError = (data.error as string) || `HTTP ${res.status}`;
     } catch (e) {
       setKeyStatus(key, "yellow");
+      setKeyStatusError(key, String(e));
       lastError = String(e);
     }
   }

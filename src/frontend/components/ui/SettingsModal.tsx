@@ -37,6 +37,7 @@ import {
   getImportedKeys,
   getKeyPool,
   getKeyStatus,
+  getKeyStatusError,
   checkAllKeyStatuses,
   remainingSlots,
   removeApiKey,
@@ -571,6 +572,16 @@ export default function SettingsModal({
                             </button>
                           </div>
                         ))}
+                        {importedKeys.some((k) => getKeyStatus(k) === "red") && (
+                          <p className="text-[10px] text-red-400/90 leading-relaxed pt-1">
+                            {importedKeys
+                              .filter((k) => getKeyStatus(k) === "red")
+                              .map((k) => getKeyStatusError(k))
+                              .filter(Boolean)
+                              .map((e) => `⚠️ ${e}`)
+                              .join(" · ")}
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <div className="rounded-xl border border-dashed border-white/10 p-4 text-center">

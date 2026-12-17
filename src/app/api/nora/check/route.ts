@@ -26,12 +26,17 @@ export async function POST(request: Request) {
       method: "GET",
       headers: { Authorization: `Bearer ${key}` },
     });
+    const body = await res.json().catch(() => null);
     let status: "green" | "yellow" | "red" = "yellow";
     if (res.status === 200) status = "green";
     else if (res.status === 401 || res.status === 403 || res.status === 429)
       status = "red";
     return NextResponse.json(
-      { status, httpStatus: res.status },
+      {
+        status,
+        httpStatus: res.status,
+        error: body?.error?.message || `HTTP ${res.status}`,
+      },
       { status: res.status }
     );
   } catch (error) {
