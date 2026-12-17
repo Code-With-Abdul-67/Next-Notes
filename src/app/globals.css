@@ -47,10 +47,8 @@ body {
 
 .glass-card:hover {
   border-color: var(--theme-accent);
-  box-shadow: 
-    0 12px 30px -10px var(--theme-accent-glow), 
-    0 8px 20px -12px var(--theme-accent-glow);
-  transform: translateY(-2px);
+  box-shadow: 0 6px 20px -8px var(--theme-accent-glow);
+  transform: translateY(-1px);
 }
 
 .glass-input {
@@ -94,7 +92,7 @@ body {
   background: var(--theme-accent);
 }
 
-/* Reusable sheen slide animation for buttons */
+/* Reusable sheen slide animation for buttons (kept subtle to avoid visual noise) */
 .btn-sheen {
   position: relative;
   overflow: hidden;
@@ -106,7 +104,7 @@ body {
   left: -100%;
   width: 50%;
   height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent);
   transform: skewX(-12deg);
   transition: left 0.7s ease-out;
   pointer-events: none;
@@ -114,6 +112,14 @@ body {
 .btn-sheen:hover::after {
   left: 200%;
 }
+
+/* Theme-reactive accent utilities — the active theme drives the UI */
+.text-accent { color: var(--theme-accent); }
+.bg-accent { background-color: var(--theme-accent); }
+.bg-accent-soft { background-color: color-mix(in srgb, var(--theme-accent) 12%, transparent); }
+.border-accent { border-color: var(--theme-accent); }
+.ring-accent { --tw-ring-color: var(--theme-accent); }
+
 .text-gradient-purple {
   background: linear-gradient(135deg, #C084FC 0%, var(--theme-accent) 50%, #6D28D9 100%);
   -webkit-background-clip: text;

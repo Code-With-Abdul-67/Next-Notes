@@ -226,7 +226,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
             <div>
               <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
                 Task Workspace
-                <span className="text-xs px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-medium">
+                <span className="text-xs px-2 py-0.5 rounded-full bg-accent-soft text-accent border border-accent font-medium">
                   {pendingCount} pending
                 </span>
               </h2>
@@ -240,7 +240,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
         {/* Add Task button */}
         <Button
           onPress={() => setIsAdding(true)}
-          className="bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-xl text-xs px-4 h-10 shadow-lg shadow-purple-600/30 shrink-0 z-10"
+          className="bg-accent hover:opacity-90 text-white font-semibold rounded-xl text-xs px-4 h-10 shadow-lg shrink-0 z-10 transition-opacity"
           startContent={<Plus size={16} />}
         >
           Add Task
@@ -255,11 +255,11 @@ export default function TodoList({ onNotify }: TodoListProps) {
             animate={{ opacity: 1, height: "auto", y: 0 }}
             exit={{ opacity: 0, height: 0, y: -10 }}
             onSubmit={handleAddTodo}
-            className="glass-panel p-5 rounded-2xl border border-purple-500/30 space-y-4 shadow-xl"
+            className="glass-panel p-5 rounded-2xl border border-accent space-y-4 shadow-xl"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Sparkles size={15} className="text-purple-400" /> Create New Task
+                <Sparkles size={15} className="text-accent" /> Create New Task
               </h3>
               <button
                 type="button"
@@ -276,7 +276,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
                 placeholder="What needs to be done?..."
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-purple-500"
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-accent"
                 autoFocus
                 required
               />
@@ -286,7 +286,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 rows={2}
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-xs text-white/80 placeholder:text-white/30 focus:outline-none focus:border-purple-500 resize-none"
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-xs text-white/80 placeholder:text-white/30 focus:outline-none focus:border-accent resize-none"
               />
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -331,7 +331,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
                 <Button
                   type="submit"
                   isLoading={isSubmitting}
-                  className="bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-xl text-xs px-5 h-9 shadow-md ml-auto"
+                  className="bg-accent hover:opacity-90 text-white font-semibold rounded-xl text-xs px-5 h-9 shadow-md ml-auto transition-opacity"
                 >
                   Create Task
                 </Button>
@@ -349,8 +349,8 @@ export default function TodoList({ onNotify }: TodoListProps) {
           variant="light"
           aria-label="Filter tasks by status"
           classNames={{
-            tabList: "bg-white/5 p-1 rounded-2xl border border-purple-500/20 gap-1",
-            cursor: "bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl shadow-lg shadow-purple-500/30",
+            tabList: "bg-white/5 p-1 rounded-2xl border border-accent gap-1",
+            cursor: "bg-accent rounded-xl shadow-lg",
             tab: "h-8 text-xs font-semibold text-white/50 data-[selected=true]:text-white data-[hover=true]:text-white/80",
           }}
         >
@@ -396,7 +396,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
               placeholder="Search tasks..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-2xl pl-8 pr-3 h-9 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-purple-500"
+              className="w-full bg-white/5 border border-white/10 rounded-2xl pl-8 pr-3 h-9 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-accent"
             />
           </div>
 
@@ -422,7 +422,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
       ) : filteredTodos.length === 0 ? (
 
         <div className="py-16 text-center space-y-3 glass-panel rounded-3xl border border-white/5">
-          <div className="w-12 h-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center mx-auto text-purple-400">
+          <div className="w-12 h-12 rounded-2xl bg-accent-soft border border-accent flex items-center justify-center mx-auto text-accent">
             <CheckCircle2 size={24} />
           </div>
           <h3 className="text-base font-bold text-white">No tasks found</h3>

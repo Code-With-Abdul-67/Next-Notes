@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { Command } from "cmdk";
-import { Search, Lock, Trash2, Folder, Plus, LogOut, CheckSquare, Settings, Command as CommandIcon } from "lucide-react";
+import { Search, Lock, Trash2, Folder, Plus, LogOut, CheckSquare, Settings, Command as CommandIcon, Bot } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useIsMac } from "@/frontend/lib/useIsMac";
 
@@ -10,7 +10,7 @@ interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   onNewNote: () => void;
-  onNavigate: (view: "all" | "vault" | "bin" | "todos") => void;
+  onNavigate: (view: "all" | "vault" | "bin" | "todos" | "nora") => void;
   onOpenSettings: () => void;
   onLogout: () => void;
 }
@@ -173,6 +173,16 @@ export default function CommandPalette({
                         <Trash2 className="w-4 h-4 text-red-400" />
                       </div>
                       <span className="font-medium">Recycle Bin</span>
+                    </Command.Item>
+
+                    <Command.Item
+                      onSelect={() => runCommand(() => onNavigate("nora"))}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-white/70 data-[selected=true]:bg-fuchsia-500/15 data-[selected=true]:text-white cursor-pointer transition-colors group"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-fuchsia-500/10 border border-fuchsia-500/20 flex items-center justify-center group-data-[selected=true]:bg-fuchsia-500/20 group-data-[selected=true]:border-fuchsia-500/30 transition-colors">
+                        <Bot className="w-4 h-4 text-fuchsia-400" />
+                      </div>
+                      <span className="font-medium">Nora AI</span>
                     </Command.Item>
                   </Command.Group>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Folder, Lock, Trash2, LogOut, Plus, ChevronLeft, ChevronRight, Menu, UserX, AlertTriangle, CheckSquare, Settings } from "lucide-react";
+import { Folder, Lock, Trash2, LogOut, Plus, ChevronLeft, ChevronRight, Menu, UserX, AlertTriangle, CheckSquare, Settings, Bot } from "lucide-react";
 import { Button, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem } from "@nextui-org/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { signOut } from "next-auth/react";
@@ -9,8 +9,8 @@ import Image from "next/image";
 import ConfirmationModal from "@/frontend/components/ui/ConfirmationModal";
 
 interface SidebarProps {
-  currentView: "all" | "vault" | "bin" | "todos";
-  onViewChange: (view: "all" | "vault" | "bin" | "todos") => void;
+  currentView: "all" | "vault" | "bin" | "todos" | "nora";
+  onViewChange: (view: "all" | "vault" | "bin" | "todos" | "nora") => void;
   onNewNote: () => void;
   onOpenSettings: () => void;
   user: {
@@ -20,7 +20,7 @@ interface SidebarProps {
   hasVaultPassword: boolean;
   onDeleteVault: () => void;
   onDeleteAccount?: () => void;
-  noteCounts?: { all: number; vault: number; bin: number; todos?: number };
+  noteCounts?: { all: number; vault: number; bin: number; todos?: number; nora?: number };
 }
 
 const NAV_ITEMS = [
@@ -60,6 +60,15 @@ const NAV_ITEMS = [
     iconActive: "text-red-400",
     sheenColor: "via-red-400/[0.10]",
   },
+  {
+    id: "nora" as const,
+    label: "Nora AI",
+    icon: Bot,
+    activeClass: "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/20 shadow-fuchsia-500/5",
+    hoverClass: "hover:bg-fuchsia-500/10 hover:text-fuchsia-200 hover:border-fuchsia-500/10",
+    iconActive: "text-fuchsia-400",
+    sheenColor: "via-fuchsia-400/[0.10]",
+  },
 ] as const;
 
 /** Returns true once the viewport is ≥ 768px (Tailwind's md breakpoint). */
@@ -82,9 +91,9 @@ function useIsMd() {
 // ─── Shared sidebar body ──────────────────────────────────────────────────────
 
 interface SidebarContentProps {
-  currentView: "all" | "vault" | "bin" | "todos";
+  currentView: "all" | "vault" | "bin" | "todos" | "nora";
   isCollapsed: boolean;
-  onNavClick: (view: "all" | "vault" | "bin" | "todos") => void;
+  onNavClick: (view: "all" | "vault" | "bin" | "todos" | "nora") => void;
   onNewNote: () => void;
   onOpenSettings: () => void;
   user: { name?: string | null; email?: string | null };
@@ -92,7 +101,7 @@ interface SidebarContentProps {
   onDeleteVault: () => void;
   onDeleteAccount?: () => void;
   onLogout: () => void;
-  noteCounts?: { all: number; vault: number; bin: number; todos?: number };
+  noteCounts?: { all: number; vault: number; bin: number; todos?: number; nora?: number };
 }
 
 function SidebarContent({
@@ -216,7 +225,7 @@ export default function Sidebar({
 
   const isMd = useIsMd();
 
-  const handleNavClick = (view: "all" | "vault" | "bin" | "todos") => {
+  const handleNavClick = (view: "all" | "vault" | "bin" | "todos" | "nora") => {
     onViewChange(view);
     setMobileOpen(false);
   };

@@ -6,7 +6,7 @@ import { useIsMac } from "@/frontend/lib/useIsMac";
 
 import { Input } from "@nextui-org/react";
 import CustomSpinner from "@/frontend/components/ui/CustomSpinner";
-import { Search, FileText, Trash2, Lock, Trash, Plus, LockKeyhole, ArrowUpDown, Tag, X, CheckSquare } from "lucide-react";
+import { Search, FileText, Trash2, Lock, Trash, Plus, LockKeyhole, ArrowUpDown, Tag, X, CheckSquare, Bot } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import Sidebar from "@/frontend/components/layout/Sidebar";
 import NoteCard from "@/frontend/components/notes/NoteCard";
@@ -24,6 +24,7 @@ import CommandPalette from "@/frontend/components/ui/CommandPalette";
 import SettingsModal from "@/frontend/components/ui/SettingsModal";
 import DeleteAccountModal from "@/frontend/components/ui/DeleteAccountModal";
 import TodoList from "@/frontend/components/todos/TodoList";
+import NoraSection from "@/frontend/components/nora/NoraSection";
 import { encryptNote, decryptNote } from "@/frontend/lib/crypto";
 
 type SortOption = "updated" | "created" | "title";
@@ -45,7 +46,7 @@ interface Note {
 export default function Dashboard() {
   const { data: session, update: updateSession } = useSession();
   const isMac = useIsMac();
-  const [currentView, setCurrentView] = useState<"all" | "vault" | "bin" | "todos">("all");
+  const [currentView, setCurrentView] = useState<"all" | "vault" | "bin" | "todos" | "nora">("all");
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletedTodos, setDeletedTodos] = useState<{ id: string; title: string; description?: string | null; priority: string; isCompleted: boolean; createdAt?: string }[]>([]);
@@ -516,7 +517,7 @@ export default function Dashboard() {
   };
 
   const handleEditNote = (note: Note) => { setEditingNote(note); setEditorOpen(true); };
-  function handleViewChange(view: "all" | "vault" | "bin" | "todos") {
+  function handleViewChange(view: "all" | "vault" | "bin" | "todos" | "nora") {
     setCurrentView(view);
     setSearchQuery("");
     setActiveTag(null);
@@ -561,6 +562,7 @@ export default function Dashboard() {
     todos: { title: "To-Do Lists",  icon: CheckSquare, iconColor: "text-emerald-400", emptyText: "No tasks found." },
     vault: { title: "Secret Vault", icon: Lock,        iconColor: "text-amber-400",   emptyText: "Your vault is empty. Lock notes to keep them private." },
     bin:   { title: "Recycle Bin",  icon: Trash2,      iconColor: "text-red-400",     emptyText: "Recycle bin is empty." },
+    nora:  { title: "Nora AI",      icon: Bot,         iconColor: "text-fuchsia-400", emptyText: "" },
   };
 
   const sortedNotes = [...displayedNotes].sort((a, b) => {
@@ -743,7 +745,9 @@ export default function Dashboard() {
         <div className="flex-1 p-6 pb-24 md:pb-6 overflow-y-auto">
           <AnimatePresence mode="wait">
             <motion.div key={currentView} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="w-full h-full">
-              {currentView === "todos" ? (
+              {currentView === "nora" ? (
+                <NoraSection />
+              ) : currentView === "todos" ? (
                 <TodoList onNotify={(msg, type) => addToast(type === "error" ? "bin" : "success", msg)} />
               ) : currentView === "vault" && !vaultUnlocked && vaultChecked ? (
                 <VaultLock

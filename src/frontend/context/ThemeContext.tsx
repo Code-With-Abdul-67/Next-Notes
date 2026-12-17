@@ -199,6 +199,18 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const THEME_STORAGE_KEY = "next_notes_nitro_theme_config";
 
+/**
+ * Reduces the intensity of decorative background radials by halving every
+ * rgba alpha. This keeps the theme palette intact while cutting the heavy
+ * "AI-slop" glow that dominates the background.
+ */
+function dimRadial(css: string): string {
+  return css.replace(/rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/g, (_m, r, g, b, a) => {
+    const alpha = Math.min(1, Math.max(0, parseFloat(a) * 0.5));
+    return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+  });
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [themeSettings, setThemeSettings] = useState<CustomThemeSettings>({
     activeThemeId: "default-blurple",
@@ -252,7 +264,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.style.setProperty("--theme-accent-glow", activeTheme.accentGlow);
     root.style.setProperty("--theme-bg-primary", activeTheme.bgPrimary);
     root.style.setProperty("--theme-bg-secondary", activeTheme.bgSecondary);
-    root.style.setProperty("--theme-bg-radial", bgRadial);
+    root.style.setProperty("--theme-bg-radial", dimRadial(bgRadial));
     root.style.setProperty("--theme-card-bg", activeTheme.cardBg);
     root.style.setProperty("--theme-card-border", activeTheme.cardBorder);
     root.style.setProperty("--theme-glass-panel-bg", activeTheme.glassPanelBg);

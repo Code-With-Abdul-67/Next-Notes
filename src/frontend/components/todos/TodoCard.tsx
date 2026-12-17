@@ -118,8 +118,8 @@ export default function TodoCard({ todo, onToggle, onMoveToTrash, onUpdate }: To
           onClick={() => onToggle(todo.id, !todo.isCompleted)}
           className={`mt-0.5 w-5 h-5 rounded-lg border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
             todo.isCompleted
-              ? "bg-purple-600 border-purple-500 text-white shadow-md shadow-purple-500/30"
-              : "border-white/20 hover:border-purple-400 hover:bg-white/5 text-transparent"
+              ? "bg-accent border-accent text-white shadow-md"
+              : "border-white/20 hover:border-accent hover:bg-white/5 text-transparent"
           }`}
         >
           <Check size={13} strokeWidth={3} className={todo.isCompleted ? "opacity-100" : "opacity-0"} />
@@ -133,7 +133,7 @@ export default function TodoCard({ todo, onToggle, onMoveToTrash, onUpdate }: To
                 type="text"
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                className="w-full bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-purple-500"
+                className="w-full bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-accent"
                 autoFocus
               />
               <textarea
@@ -141,12 +141,12 @@ export default function TodoCard({ todo, onToggle, onMoveToTrash, onUpdate }: To
                 onChange={(e) => setEditDesc(e.target.value)}
                 placeholder="Optional description"
                 rows={2}
-                className="w-full bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white/80 focus:outline-none focus:border-purple-500 resize-none"
+                className="w-full bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white/80 focus:outline-none focus:border-accent resize-none"
               />
               <div className="flex items-center gap-2">
                 <Button
                   size="sm"
-                  className="bg-purple-600 text-white text-xs h-7 rounded-lg"
+                  className="bg-accent text-white text-xs h-7 rounded-lg"
                   onPress={handleSaveEdit}
                 >
                   Save
@@ -247,7 +247,7 @@ export default function TodoCard({ todo, onToggle, onMoveToTrash, onUpdate }: To
               ? "bg-green-500/20 text-green-300 border-green-500/30"
               : isOverdue
               ? "bg-red-500/20 text-red-300 border-red-500/30"
-              : "bg-purple-500/20 text-purple-300 border-purple-500/30"
+              : "bg-accent-soft text-accent border-accent"
           }`}
         >
           {todo.isCompleted ? (
@@ -285,7 +285,7 @@ export default function TodoCard({ todo, onToggle, onMoveToTrash, onUpdate }: To
         {tagList.map((tag, i) => (
           <span
             key={i}
-            className="px-1.5 py-0.5 rounded-md text-[10px] bg-purple-500/10 text-purple-300 border border-purple-500/20 flex items-center gap-1"
+            className="px-1.5 py-0.5 rounded-md text-[10px] bg-accent-soft text-accent border border-accent flex items-center gap-1"
           >
             <Tag size={9} />
             {tag}

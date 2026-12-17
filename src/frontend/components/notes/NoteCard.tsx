@@ -103,15 +103,10 @@ export default function NoteCard({
     >
       <div
         onClick={() => view !== "bin" && onEdit(note)}
-        className={`group relative overflow-hidden glass-card w-full h-[200px] flex flex-col rounded-xl border border-white/5 bg-white/5 backdrop-blur-md shadow-lg transition-all duration-300 cursor-pointer hover:bg-white/10 hover:border-white/20 hover:shadow-purple-500/5 ${
+        className={`group relative overflow-hidden glass-card w-full h-[200px] flex flex-col rounded-xl border border-white/5 bg-white/5 backdrop-blur-md shadow-lg transition-all duration-300 cursor-pointer hover:bg-white/[0.08] hover:border-white/15 ${
           colorStyle ? `border-t-2 ${colorStyle.border} ${colorStyle.glow}` : ""
         }`}
       >
-        {/* Sheen */}
-        <div className="absolute inset-0 pointer-events-none z-0">
-          <div className="absolute -inset-full top-0 block w-1/2 h-full bg-gradient-to-r from-transparent via-white/[0.06] to-transparent skew-x-12 transform -translate-x-full transition-transform duration-1000 ease-out group-hover:translate-x-[400%]" />
-        </div>
-
         <div className="relative z-10 flex flex-col h-full w-full">
           {/* Header */}
           <div className="flex justify-between items-start gap-2 pt-4 px-4 pb-2">

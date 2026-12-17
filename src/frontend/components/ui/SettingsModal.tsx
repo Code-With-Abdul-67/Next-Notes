@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Modal,
   ModalContent,
@@ -23,9 +23,22 @@ import {
   Lock,
   Flame,
   CheckCircle2,
+  Bot,
+  KeyRound,
+  Plus,
 } from "lucide-react";
 import { NITRO_THEMES, useNitroTheme } from "@/frontend/context/ThemeContext";
 import { motion } from "framer-motion";
+import {
+  NORA_MAX_IMPORT_KEYS,
+  NORA_MAX_KEY_POOL,
+  addApiKey,
+  getImportedKeys,
+  remainingSlots,
+  removeApiKey,
+  subscribeKeys,
+  maskKey,
+} from "@/frontend/lib/nora";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -56,6 +69,38 @@ export default function SettingsModal({
   const [displayName, setDisplayName] = useState(user.name || "");
   const [isSavingName, setIsSavingName] = useState(false);
   const [nameSavedSuccess, setNameSavedSuccess] = useState(false);
+
+  // Nora AI — Gemini key pool
+  const [importedKeys, setImportedKeys] = useState<string[]>([]);
+  const [keyInput, setKeyInput] = useState("");
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [keyAdded, setKeyAdded] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setImportedKeys(getImportedKeys());
+    sync();
+    return subscribeKeys(sync);
+  }, []);
+
+  const remaining = remainingSlots();
+  const poolPct = Math.max(0, Math.min(100, (remaining / NORA_MAX_KEY_POOL) * 100));
+
+  const handleAddKey = () => {
+    setKeyError(null);
+    const res = addApiKey(keyInput);
+    if (!res.ok) {
+      setKeyError(res.error || "Failed to add key.");
+      return;
+    }
+    setKeyInput("");
+    setKeyAdded(true);
+    setTimeout(() => setKeyAdded(false), 2000);
+  };
+
+  const handleRemoveKey = (index: number) => {
+    removeApiKey(index);
+    setKeyError(null);
+  };
 
   const initials = (displayName || user.name || "U")
     .split(" ")
@@ -330,6 +375,138 @@ export default function SettingsModal({
                         </div>
                       )}
                     </div>
+                  </div>
+                </Tab>
+
+                {/* ── TAB 3: NORA AI (GEMINI KEYS) ─────────────── */}
+                <Tab
+                  key="nora"
+                  title={
+                    <div className="flex items-center gap-1.5">
+                      <Bot size={13} className="text-fuchsia-400" />
+                      <span>Nora AI</span>
+                    </div>
+                  }
+                >
+                  <div className="pt-3 space-y-4">
+                    {/* Header */}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-fuchsia-500/15 border border-fuchsia-500/25 flex items-center justify-center text-fuchsia-400 shrink-0">
+                          <Bot size={18} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-white">Nora AI Agent</p>
+                          <p className="text-[11px] text-white/45 truncate">
+                            Gemini API keys · {NORA_MAX_KEY_POOL}-key pool · if/else ladder
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                        In Development
+                      </span>
+                    </div>
+
+                    {/* Progress bar — the limit left for the API keys */}
+                    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-white/45 flex items-center gap-1.5">
+                          <KeyRound size={12} className="text-accent" />
+                          Keys remaining in pool
+                        </span>
+                        <span className="text-[11px] font-semibold text-accent font-mono">
+                          {remaining} / {NORA_MAX_KEY_POOL}
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-white/5 border border-white/5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-accent transition-all duration-500"
+                          style={{ width: `${poolPct}%` }}
+                        />
+                      </div>
+                      <p className="text-[10px] text-white/35 leading-relaxed">
+                        Keys are consumed one after another through an if/else ladder — when a
+                        key hits its limit, Nora falls through to the next one.
+                      </p>
+                    </div>
+
+                    {/* Add key */}
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-white/30">
+                        Add your own Gemini keys ({importedKeys.length}/{NORA_MAX_IMPORT_KEYS})
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="password"
+                          placeholder="Paste Gemini API key (AIza…)"
+                          value={keyInput}
+                          onChange={(e) => { setKeyInput(e.target.value); setKeyError(null); }}
+                          onKeyDown={(e) => e.key === "Enter" && handleAddKey()}
+                          isDisabled={importedKeys.length >= NORA_MAX_IMPORT_KEYS}
+                          classNames={{
+                            inputWrapper: "bg-white/[0.03] border border-white/[0.08] rounded-xl h-10 hover:bg-white/[0.05] transition-colors",
+                            input: "text-sm text-white placeholder:text-white/25 font-mono",
+                          }}
+                        />
+                        <Button
+                          size="sm"
+                          onPress={handleAddKey}
+                          isLoading={false}
+                          isDisabled={importedKeys.length >= NORA_MAX_IMPORT_KEYS || !keyInput.trim()}
+                          className="h-10 shrink-0 bg-accent text-white font-semibold rounded-xl text-xs px-4 shadow-md"
+                        >
+                          <span className="flex items-center gap-1">
+                            <Plus size={13} />
+                            {keyAdded ? "Added" : "Add"}
+                          </span>
+                        </Button>
+                      </div>
+                      {keyError && (
+                        <p className="text-[11px] text-red-400">{keyError}</p>
+                      )}
+                      {importedKeys.length >= NORA_MAX_IMPORT_KEYS && (
+                        <p className="text-[11px] text-amber-300/80">
+                          Import limit reached ({NORA_MAX_IMPORT_KEYS} keys). Remove one to add another.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Imported keys list */}
+                    {importedKeys.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-white/30">
+                          Your imported keys
+                        </p>
+                        {importedKeys.map((key, i) => (
+                          <div
+                            key={i}
+                            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-accent-soft border border-accent"
+                          >
+                            <KeyRound size={12} className="text-accent shrink-0" />
+                            <span className="flex-1 min-w-0 font-mono text-xs text-white/70 truncate">
+                              {maskKey(key)}
+                            </span>
+                            <span className="text-[10px] text-white/30 font-mono shrink-0">
+                              slot {i + 1}
+                            </span>
+                            <button
+                              onClick={() => handleRemoveKey(i)}
+                              title="Remove key"
+                              className="shrink-0 p-1 rounded-lg text-white/40 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-dashed border-white/10 p-4 text-center">
+                        <p className="text-[11px] text-white/35">
+                          No keys imported yet. Nora will fall back to its {NORA_MAX_KEY_POOL} default
+                          slots until you add your own.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </Tab>
               </Tabs>
