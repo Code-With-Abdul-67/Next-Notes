@@ -55,10 +55,10 @@ const NAV_ITEMS = [
     id: "nora" as const,
     label: "Nora AI",
     icon: Bot,
-    activeClass: "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/20 shadow-fuchsia-500/5",
-    hoverClass: "hover:bg-fuchsia-500/10 hover:text-fuchsia-200 hover:border-fuchsia-500/10",
-    iconActive: "text-fuchsia-400",
-    sheenColor: "via-fuchsia-400/[0.10]",
+    activeClass: "bg-accent-soft text-accent border-accent",
+    hoverClass: "hover:bg-accent-soft hover:text-accent hover:border-accent",
+    iconActive: "text-accent",
+    sheenColor: "via-white/[0.06]",
   },
   {
     id: "bin" as const,
@@ -128,13 +128,13 @@ function SidebarContent({
       <div className="space-y-6">
         {/* Header / Logo */}
         <div className="flex items-center gap-3 px-2">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center font-bold text-white shrink-0 shadow-lg shadow-purple-500/20">
+          <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center font-bold text-white shrink-0">
             <Image src="/favicon.ico" alt="Logo" width={24} height={24} className="object-contain" />
           </div>
           {!isCollapsed && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col">
               <span className="font-bold text-white tracking-wide text-sm">NEXT Notes</span>
-              <span className="text-[10px] text-purple-400 font-medium tracking-wider uppercase">Workspace</span>
+              <span className="text-[10px] text-white/40 font-medium tracking-wider uppercase">Workspace</span>
             </motion.div>
           )}
         </div>
@@ -143,7 +143,7 @@ function SidebarContent({
         <div className="px-1">
           <Button
             onPress={onNewNote}
-            className={`btn-sheen w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-medium shadow-lg shadow-purple-900/40 border border-purple-400/20 transition-all rounded-xl ${
+            className={`btn-sheen w-full bg-accent hover:opacity-90 text-white font-medium border border-white/10 transition-all rounded-xl ${
               isCollapsed ? "px-0 min-w-0 h-10" : "h-10"
             }`}
             isIconOnly={isCollapsed}
@@ -198,7 +198,7 @@ function SidebarContent({
           }`}
           title="App Settings & Themes"
         >
-          <Settings size={16} className="text-purple-400 shrink-0" />
+          <Settings size={16} className="text-accent shrink-0" />
           {!isCollapsed && <span>Settings & Themes</span>}
         </button>
       </div>
@@ -249,7 +249,7 @@ export default function Sidebar({
       {/* Mobile topbar */}
       <div className="md:hidden w-full flex items-center justify-between px-4 py-3 glass-panel border-x-0 border-t-0 sticky top-0 z-40">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center font-bold text-white">
+          <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center font-bold text-white">
             <Image src="/favicon.ico" alt="Logo" width={24} height={24} className="object-contain" />
           </div>
           <span className="font-bold text-white">NEXT Notes</span>
@@ -287,12 +287,12 @@ export default function Sidebar({
         <motion.aside
           initial={false}
           animate={{ width: isCollapsed ? 80 : 256 }}
-          className="flex flex-col border-r border-white/5 h-screen sticky top-0 z-30 bg-black/20 backdrop-blur-md"
+          className="flex flex-col border-r border-white/5 h-screen sticky top-0 z-30 bg-[#0e1016]"
         >
           <div className="relative h-full w-full">
             <button
               onClick={() => setIsCollapsed(!isCollapsed)}
-              className="absolute -right-3 top-10 w-6 h-6 rounded-full bg-purple-900 border border-white/10 hover:border-purple-500/50 flex items-center justify-center text-white/80 hover:text-white transition-all z-50 cursor-pointer"
+              className="absolute -right-3 top-10 w-6 h-6 rounded-full bg-[#1a1d26] border border-white/10 hover:border-accent/50 flex items-center justify-center text-white/80 hover:text-white transition-all z-50 cursor-pointer"
             >
               {isCollapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
             </button>

@@ -21,13 +21,13 @@ const config: Config = {
       themes: {
         dark: {
           colors: {
-            background: "#040209",
-            foreground: "#F4F2F7",
+            background: "#0B0D12",
+            foreground: "#E7EAF0",
             primary: {
-              DEFAULT: "#8B5CF6",
+              DEFAULT: "#4F46E5",
               foreground: "#FFFFFF",
             },
-            focus: "#8B5CF6",
+            focus: "#4F46E5",
           },
         },
       },

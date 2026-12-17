@@ -118,9 +118,9 @@ export default function UpdatePrompt() {
           className="fixed left-1/2 -translate-x-1/2 z-[9990] w-[calc(100%-2rem)] max-w-sm"
           style={{ bottom: "max(1.5rem, env(safe-area-inset-bottom, 1.5rem))" }}
         >
-          <div className="glass-panel rounded-2xl border border-purple-500/25 p-4 shadow-2xl shadow-purple-900/40">
+          <div className="glass-panel rounded-2xl border border-white/10 p-4 shadow-2xl shadow-black/40">
             <div className="flex items-start gap-3">
-              <div className="shrink-0 w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600/30 to-indigo-600/30 border border-purple-500/30 flex items-center justify-center text-purple-300">
+              <div className="shrink-0 w-10 h-10 rounded-xl bg-accent-soft border border-accent/30 flex items-center justify-center text-accent">
                 <Sparkles size={18} />
               </div>
               <div className="flex-1 min-w-0">
@@ -150,7 +150,7 @@ export default function UpdatePrompt() {
               <button
                 onClick={handleUpdate}
                 disabled={updating}
-                className="btn-sheen flex-[2] h-9 rounded-xl text-xs font-semibold text-white bg-primary shadow-lg shadow-purple-500/25 hover:brightness-110 transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-70"
+                className="btn-sheen flex-[2] h-9 rounded-xl text-xs font-semibold text-white bg-primary shadow-lg shadow-black/30 hover:brightness-110 transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-70"
               >
                 <RefreshCw size={13} className={updating ? "animate-spin" : ""} />
                 {updating ? "Updating…" : "Update now"}

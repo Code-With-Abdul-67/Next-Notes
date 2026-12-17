@@ -54,7 +54,7 @@ function ToastItem({ toast, onRemove }: { toast: ToastMessage; onRemove: (id: nu
       animate={{ opacity: 1, x: 0, scale: 1 }}
       exit={{ opacity: 0, x: 40, scale: 0.95, transition: { duration: 0.35, ease: "easeIn" } }}
       transition={{ type: "spring", stiffness: 380, damping: 30 }}
-      className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border backdrop-blur-md shadow-lg text-sm text-white/90 font-medium cursor-pointer select-none max-w-xs ${COLORS[toast.type]}`}
+      className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-sm text-white/90 font-medium cursor-pointer select-none max-w-xs ${COLORS[toast.type]}`}
       onClick={() => onRemove(toast.id)}
     >
       {ICONS[toast.type]}

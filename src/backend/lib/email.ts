@@ -30,7 +30,7 @@ export async function sendVaultResetEmail(toEmail: string, code: string) {
           You requested a reset of your vault master password. Enter the code below to continue. It expires in <strong style="color: #F4F2F7;">5 minutes</strong>.
         </p>
 
-        <div style="background: rgba(139,92,246,0.12); border: 1px solid rgba(139,92,246,0.3); border-radius: 12px; padding: 24px; text-align: center; margin-bottom: 24px;">
+        <div style="background: rgba(79,70,229,0.12); border: 1px solid rgba(79,70,229,0.3); border-radius: 12px; padding: 24px; text-align: center; margin-bottom: 24px;">
           <p style="margin: 0 0 8px; font-size: 12px; color: rgba(244,242,247,0.4); letter-spacing: 2px; text-transform: uppercase;">Your Reset Code</p>
           <p style="margin: 0; font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #C084FC; font-family: 'Courier New', monospace;">${code}</p>
         </div>

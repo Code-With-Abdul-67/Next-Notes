@@ -181,7 +181,7 @@ export default function VaultLock({ onUnlock, hasVaultPassword, onPasswordSet }:
                   classNames={{
                     inputWrapper: "glass-input text-white",
                     input: "text-white placeholder:text-white/20",
-                    label: "text-purple-300/70",
+                    label: "text-white/50",
                   }}
                 />
                 {isSetupMode && <PasswordStrengthBar password={password} />}
@@ -197,14 +197,14 @@ export default function VaultLock({ onUnlock, hasVaultPassword, onPasswordSet }:
                   classNames={{
                     inputWrapper: "glass-input text-white",
                     input: "text-white placeholder:text-white/20",
-                    label: "text-purple-300/70",
+                    label: "text-white/50",
                   }}
                 />
               )}
               <button
                 type="submit"
                 disabled={loading}
-                className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-purple-500/20 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 hover:shadow-purple-500/40 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-black/30 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 hover:shadow-black/40 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
                 {isSetupMode ? "Create Vault" : "Unlock Vault"}
@@ -217,7 +217,7 @@ export default function VaultLock({ onUnlock, hasVaultPassword, onPasswordSet }:
                   type="button"
                   onClick={handleResetRequest}
                   disabled={loading}
-                  className="text-xs text-purple-300/70 hover:text-purple-300 font-semibold underline underline-offset-4 flex items-center gap-1.5 transition-colors disabled:opacity-40"
+                  className="text-xs text-white/50 hover:text-white/80 font-semibold underline underline-offset-4 flex items-center gap-1.5 transition-colors disabled:opacity-40"
                 >
                   <KeyRound size={12} />
                   <span>Forgot password? Send reset code to my email</span>

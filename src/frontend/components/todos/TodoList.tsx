@@ -220,7 +220,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
       <div className="glass-panel p-6 rounded-3xl relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-2 z-10">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-purple-600/30 text-white">
+            <div className="w-10 h-10 rounded-2xl bg-accent flex items-center justify-center shadow-lg shadow-black/30 text-white">
               <ListTodo size={22} />
             </div>
             <div>
@@ -356,7 +356,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
         >
           <Tab key="all" title={
             <span className="flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-purple-400 opacity-80" />
+              <span className="w-1.5 h-1.5 rounded-full bg-accent opacity-80" />
               All ({totalTasks})
             </span>
           } />
@@ -457,7 +457,7 @@ export default function TodoList({ onNotify }: TodoListProps) {
       classNames={{
         wrapper: "backdrop-blur-sm",
         backdrop: "bg-black/40 backdrop-blur-sm",
-        base: "bg-black/30 border border-white/[0.1] backdrop-blur-2xl backdrop-saturate-150 text-white rounded-2xl shadow-[0_8px_40px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.04)]",
+        base: "bg-[#0e1016] border border-white/[0.1] text-white rounded-2xl shadow-[0_8px_40px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.04)]",
         header: "border-b border-white/[0.06] py-4 px-5",
         body: "py-5 px-5",
         footer: "border-t border-white/[0.06] py-4 px-5 gap-2",

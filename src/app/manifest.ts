@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "A beautiful, secure, glassmorphism-themed Notes Application",
     start_url: "/",
     display: "standalone",
-    background_color: "#040209",
-    theme_color: "#8B5CF6",
+    background_color: "#0B0D12",
+    theme_color: "#4F46E5",
     orientation: "portrait-primary",
     icons: [
       {

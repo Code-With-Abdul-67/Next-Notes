@@ -50,33 +50,7 @@ export default function HomePage() {
 function LoginScreen() {
   return (
     <div className="relative flex items-center justify-center min-h-screen overflow-hidden px-4">
-      {/* Animated background orbs */}
-      <motion.div
-        className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full opacity-20 blur-3xl"
-        style={{ background: "radial-gradient(circle, #8B5CF6 0%, transparent 70%)" }}
-        animate={{
-          x: [0, 40, -20, 0],
-          y: [0, -30, 20, 0],
-        }}
-        transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute bottom-[-15%] right-[-5%] w-[600px] h-[600px] rounded-full opacity-15 blur-3xl"
-        style={{ background: "radial-gradient(circle, #4C1D95 0%, transparent 70%)" }}
-        animate={{
-          x: [0, -50, 30, 0],
-          y: [0, 40, -25, 0],
-        }}
-        transition={{ duration: 25, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute top-[40%] left-[50%] w-[300px] h-[300px] rounded-full opacity-10 blur-3xl"
-        style={{ background: "radial-gradient(circle, #6D28D9 0%, transparent 70%)" }}
-        animate={{
-          scale: [1, 1.3, 1],
-        }}
-        transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
-      />
+      {/* Sober solid background — no decorative orbs */}
 
       {/* Login Card */}
       <motion.div
@@ -90,7 +64,7 @@ function LoginScreen() {
           initial={{ scale: 0 }}
           animate={{ scale: 1 }}
           transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 12 }}
-          className="mx-auto w-20 h-20 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center mb-6 shadow-xl shadow-purple-500/25"
+          className="mx-auto w-20 h-20 rounded-2xl bg-accent flex items-center justify-center mb-6 shadow-xl shadow-black/30"
         >
           <Image src="/favicon.ico" alt="Logo" width={40} height={40} className="object-contain" />
         </motion.div>
@@ -120,7 +94,7 @@ function LoginScreen() {
         >
           <button
             onClick={() => signIn("google")}
-            className="btn-sheen w-full h-12 rounded-xl font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 shadow-lg shadow-purple-600/20 transition-all duration-300 hover:shadow-purple-600/40 hover:scale-[1.02] flex items-center justify-center gap-3"
+            className="btn-sheen w-full h-12 rounded-xl font-bold text-white bg-accent shadow-lg shadow-black/30 transition-all duration-300 hover:shadow-black/40 hover:scale-[1.02] flex items-center justify-center gap-3"
           >
             <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
               <path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" />

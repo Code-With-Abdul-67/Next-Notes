@@ -103,7 +103,7 @@ export default function NoteCard({
     >
       <div
         onClick={() => view !== "bin" && onEdit(note)}
-        className={`group relative overflow-hidden glass-card w-full h-[200px] flex flex-col rounded-xl border border-white/5 bg-white/5 backdrop-blur-md shadow-lg transition-all duration-300 cursor-pointer hover:bg-white/[0.08] hover:border-white/15 ${
+        className={`group relative overflow-hidden glass-card w-full h-[200px] flex flex-col rounded-xl border border-white/5 bg-[#141821] shadow-lg transition-all duration-300 cursor-pointer hover:bg-[#181c26] hover:border-white/15 ${
           colorStyle ? `border-t-2 ${colorStyle.border} ${colorStyle.glow}` : ""
         }`}
       >
@@ -123,7 +123,7 @@ export default function NoteCard({
                 <IconBtn
                   label={note.isPinned ? "Unpin" : "Pin"}
                   onClick={() => onPinToggle(note.id, note.isPinned)}
-                  className={note.isPinned ? "text-purple-400 bg-purple-500/10" : "text-white/20 hover:text-white hover:bg-white/5"}
+                  className={note.isPinned ? "text-accent bg-accent-soft" : "text-white/20 hover:text-white hover:bg-white/5"}
                 >
                   <Pin size={14} fill={note.isPinned ? "currentColor" : "none"} />
                 </IconBtn>
@@ -146,7 +146,7 @@ export default function NoteCard({
               {noteTags.slice(0, 3).map((tag) => (
                 <span
                   key={tag}
-                  className="px-1.5 py-0.5 rounded-full bg-purple-500/10 border border-purple-500/15 text-[10px] text-purple-300/70 font-medium"
+                  className="px-1.5 py-0.5 rounded-full bg-accent-soft border border-accent/15 text-[10px] text-accent/70 font-medium"
                 >
                   #{tag}
                 </span>
@@ -169,8 +169,8 @@ export default function NoteCard({
             onTouchEnd={(e) => e.stopPropagation()}
           >
             <div className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-1.5 text-[10px] text-white/40 transition-colors duration-300 group-hover:text-purple-300">
-                <Calendar size={11} className="text-white/30 transition-colors duration-300 group-hover:text-purple-400" />
+              <div className="flex items-center gap-1.5 text-[10px] text-white/40 transition-colors duration-300 group-hover:text-accent">
+                <Calendar size={11} className="text-white/30 transition-colors duration-300 group-hover:text-accent" />
                 <span>{fullTimestamp}</span>
               </div>
               {!note.isLocked && wordCount > 0 && (
@@ -187,7 +187,7 @@ export default function NoteCard({
                     <IconBtn
                       label="Recover note"
                       onClick={() => onDeleteToggle(note.id, note.isDeleted)}
-                      className="text-white/30 hover:text-purple-300 hover:bg-purple-500/10"
+                      className="text-white/30 hover:text-accent hover:bg-accent-soft"
                     >
                       <RotateCcw size={13} />
                     </IconBtn>

@@ -104,7 +104,7 @@ export default function SessionGuard() {
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
   const progress = countdown / COUNTDOWN_S;
   const ringColor =
-    countdown > 30 ? "#8B5CF6" : countdown > 10 ? "#F59E0B" : "#EF4444";
+    countdown > 30 ? "#4F46E5" : countdown > 10 ? "#B45309" : "#B91C1C";
 
   return (
     <AnimatePresence>
@@ -188,7 +188,7 @@ export default function SessionGuard() {
                 </button>
                 <button
                   onClick={handleStayLoggedIn}
-                  className="btn-sheen flex-1 h-10 rounded-xl text-sm font-semibold text-white bg-primary shadow-lg shadow-purple-500/20 hover:brightness-110 hover:shadow-purple-500/40 transition-all duration-200"
+                  className="btn-sheen flex-1 h-10 rounded-xl text-sm font-semibold text-white bg-primary shadow-lg shadow-black/30 hover:brightness-110 hover:shadow-black/40 transition-all duration-200"
                 >
                   Stay logged in
                 </button>

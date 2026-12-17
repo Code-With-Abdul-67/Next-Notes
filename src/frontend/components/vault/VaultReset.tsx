@@ -80,7 +80,7 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
   };
 
   const timerPercentage = (timeLeft / 300) * 100;
-  const timerColor = timeLeft > 120 ? "#8B5CF6" : timeLeft > 60 ? "#F59E0B" : "#EF4444";
+  const timerColor = timeLeft > 120 ? "#4F46E5" : timeLeft > 60 ? "#B45309" : "#B91C1C";
 
   return (
     <>
@@ -96,7 +96,7 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
               <span>Back to Vault</span>
             </button>
 
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-purple-500/20 to-indigo-500/20 border border-purple-500/30 flex items-center justify-center text-purple-300 mb-2 shadow-lg shadow-purple-500/10">
+            <div className="w-16 h-16 rounded-2xl bg-accent-soft border border-accent/30 flex items-center justify-center text-accent mb-2">
               <KeyRound size={32} />
             </div>
 
@@ -156,11 +156,11 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
                       onChange={(e) => handleCodeChange(i, e.target.value)}
                       onKeyDown={(e) => handleCodeKeyDown(i, e)}
                       disabled={isExpired}
-                      className={`w-11 h-12 text-center text-xl font-bold rounded-xl border-2 bg-white/5 backdrop-blur-sm outline-none transition-all ${
+                      className={`w-11 h-12 text-center text-xl font-bold rounded-xl border-2 bg-white/[0.05] outline-none transition-all ${
                         digit
-                          ? "border-primary text-white shadow-[0_0_12px_rgba(139,92,246,0.3)]"
+                          ? "border-primary text-white shadow-[0_0_12px_rgba(79,70,229,0.3)]"
                           : "border-white/10 text-white/40"
-                      } focus:border-primary focus:shadow-[0_0_12px_rgba(139,92,246,0.3)] disabled:opacity-40`}
+                      } focus:border-primary focus:shadow-[0_0_12px_rgba(79,70,229,0.3)] disabled:opacity-40`}
                     />
                   ))}
                 </div>
@@ -169,7 +169,7 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
                   type="button"
                   onClick={handleVerifyCode}
                   disabled={isExpired || code.join("").length < 6}
-                  className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-purple-500/20 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 hover:shadow-purple-500/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-black/30 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 hover:shadow-black/40 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <ShieldCheck size={16} />
                   Verify Code
@@ -187,7 +187,7 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
                   classNames={{
                     inputWrapper: "glass-input",
                     input: "text-white placeholder:text-white/20",
-                    label: "text-purple-300/70",
+                    label: "text-white/50",
                   }}
                 />
                 <Input
@@ -200,13 +200,13 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
                   classNames={{
                     inputWrapper: "glass-input",
                     input: "text-white placeholder:text-white/20",
-                    label: "text-purple-300/70",
+                    label: "text-white/50",
                   }}
                 />
                 <button
                   type="submit"
                   disabled={loading}
-                  className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-purple-500/20 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 hover:shadow-purple-500/40 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-black/30 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 hover:shadow-black/40 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {loading ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
                   Reset Vault Password

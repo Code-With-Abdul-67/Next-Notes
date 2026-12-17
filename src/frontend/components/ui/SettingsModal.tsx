@@ -163,7 +163,7 @@ export default function SettingsModal({
       scrollBehavior="inside"
       backdrop="blur"
       classNames={{
-        base: "bg-[rgba(12,8,20,0.60)] border border-white/[0.07] backdrop-blur-2xl backdrop-saturate-150 text-white max-h-[85vh] rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.03)]",
+        base: "bg-[#0e1016] border border-white/[0.07] text-white max-h-[85vh] rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.03)]",
         header: "border-b border-white/[0.05] py-3 px-5",
         body: "py-3 px-5",
         footer: "border-t border-white/[0.05] py-3 px-5",
@@ -175,7 +175,7 @@ export default function SettingsModal({
           <>
             {/* ── Header ─────────────────────────────────────────── */}
             <ModalHeader className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center shadow-md shadow-purple-500/20 shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-accent flex items-center justify-center shrink-0">
                 <Sliders size={14} className="text-white" />
               </div>
               <div className="flex flex-col">
@@ -195,7 +195,7 @@ export default function SettingsModal({
                 aria-label="Settings navigation"
                 classNames={{
                   tabList: "bg-white/[0.03] p-0.5 rounded-xl border border-white/[0.07] w-full gap-1",
-                  cursor: "bg-gradient-to-r from-purple-600/90 to-indigo-600/90 rounded-[10px] shadow-md shadow-purple-500/20",
+                  cursor: "bg-accent rounded-[10px]",
                   tab: "h-8 text-xs font-semibold text-white/50 data-[selected=true]:text-white transition-all px-4",
                 }}
               >
@@ -212,10 +212,10 @@ export default function SettingsModal({
                   <div className="pt-3 space-y-4">
 
                     {/* Banner */}
-                    <div className="relative overflow-hidden rounded-xl px-4 py-3 border border-purple-500/15 bg-gradient-to-r from-purple-900/25 via-indigo-900/15 to-pink-900/15">
+                    <div className="relative overflow-hidden rounded-xl px-4 py-3 border border-accent/15 bg-accent-soft">
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="shrink-0 flex items-center gap-1 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider rounded-md bg-gradient-to-r from-pink-500 to-purple-600 text-white">
+                          <span className="shrink-0 flex items-center gap-1 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider rounded-md bg-accent text-white">
                             <Flame size={10} /> Custom Theme
                           </span>
                           <p className="text-[11px] text-white/50 truncate">
@@ -239,7 +239,7 @@ export default function SettingsModal({
                           Themes ({NITRO_THEMES.length})
                         </span>
                         <span className="text-[10px] text-white/30 font-mono">
-                          Active: <span className="text-purple-400 font-semibold">{currentTheme.name}</span>
+                          Active: <span className="text-accent font-semibold">{currentTheme.name}</span>
                         </span>
                       </div>
 
@@ -255,7 +255,7 @@ export default function SettingsModal({
                               onClick={() => setTheme(theme.id)}
                               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all ${
                                 isSelected
-                                  ? "border-purple-500/50 bg-purple-500/12 text-white shadow-sm shadow-purple-500/10 ring-1 ring-purple-500/15"
+                                  ? "border-accent/50 bg-accent-soft text-white ring-1 ring-accent/15"
                                   : "border-white/[0.07] bg-white/[0.02] text-white/50 hover:bg-white/[0.06] hover:text-white/80 hover:border-white/15"
                               }`}
                             >
@@ -269,7 +269,7 @@ export default function SettingsModal({
                                 ))}
                               </div>
                               <span>{theme.name}</span>
-                              {isSelected && <Check size={10} strokeWidth={3} className="text-purple-400" />}
+                              {isSelected && <Check size={10} strokeWidth={3} className="text-accent" />}
                             </motion.button>
                           );
                         })}
@@ -293,7 +293,7 @@ export default function SettingsModal({
                     {/* Profile row */}
                     <div className="flex items-center gap-4 p-3 rounded-xl bg-white/[0.02] border border-white/[0.06]">
                       {/* Avatar */}
-                      <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 border border-white/10 flex items-center justify-center text-sm font-black text-white shadow-lg shadow-purple-500/20 shrink-0">
+                      <div className="w-11 h-11 rounded-xl bg-accent border border-white/10 flex items-center justify-center text-sm font-black text-white shrink-0">
                         {initials}
                       </div>
 
@@ -333,7 +333,7 @@ export default function SettingsModal({
                         size="sm"
                         onPress={handleSaveName}
                         isLoading={isSavingName}
-                        className="h-9 shrink-0 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-xl text-xs px-4 shadow-md shadow-purple-600/25 mb-[1px]"
+                        className="h-9 shrink-0 bg-accent hover:opacity-90 text-white font-semibold rounded-xl text-xs px-4 mb-[1px]"
                       >
                         {nameSavedSuccess ? (
                           <span className="flex items-center gap-1 text-emerald-300">
@@ -405,7 +405,7 @@ export default function SettingsModal({
                   key="nora"
                   title={
                     <div className="flex items-center gap-1.5">
-                      <Bot size={13} className="text-fuchsia-400" />
+                      <Bot size={13} className="text-accent" />
                       <span>Nora AI</span>
                     </div>
                   }
@@ -414,7 +414,7 @@ export default function SettingsModal({
                     {/* Header */}
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-fuchsia-500/15 border border-fuchsia-500/25 flex items-center justify-center text-fuchsia-400 shrink-0">
+                        <div className="w-9 h-9 rounded-xl bg-accent-soft border border-accent/25 flex items-center justify-center text-accent shrink-0">
                           <Bot size={18} />
                         </div>
                         <div className="min-w-0">
@@ -603,7 +603,7 @@ export default function SettingsModal({
               <Button
                 size="sm"
                 onPress={() => { saveToServer(); onClose(); }}
-                className="h-8 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-xl text-xs px-5 shadow-md shadow-purple-600/20"
+                className="h-8 bg-accent hover:opacity-90 text-white font-semibold rounded-xl text-xs px-5"
               >
                 Done
               </Button>

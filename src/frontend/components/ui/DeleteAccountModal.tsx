@@ -139,7 +139,7 @@ export default function DeleteAccountModal({
       classNames={{
         wrapper: "backdrop-blur-sm",
         backdrop: "bg-black/50 backdrop-blur-sm",
-        base: "bg-[rgba(12,6,18,0.70)] border border-white/[0.07] backdrop-blur-2xl backdrop-saturate-150 text-white rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.03)] max-w-md",
+        base: "bg-[#0e1016] border border-white/[0.07] text-white rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.03)] max-w-md",
         header: "border-b border-white/[0.05] py-4 px-5",
         body: "px-5 py-5",
         closeButton: "hover:bg-white/8 text-white/40 hover:text-white active:scale-95 transition-all top-3 right-3",
@@ -295,7 +295,7 @@ export default function DeleteAccountModal({
                   <motion.div
                     animate={{ scale: [1, 1.15, 1], opacity: [1, 0.7, 1] }}
                     transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                    className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-pink-500/20 to-red-500/20 border border-pink-500/20 flex items-center justify-center"
+                    className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center"
                   >
                     <HeartCrack size={30} className="text-pink-400" />
                   </motion.div>
@@ -316,7 +316,7 @@ export default function DeleteAccountModal({
                   {/* Animated progress bar */}
                   <motion.div className="w-full h-0.5 bg-white/5 rounded-full overflow-hidden">
                     <motion.div
-                      className="h-full bg-gradient-to-r from-pink-500 to-red-500 rounded-full"
+                      className="h-full bg-red-500 rounded-full"
                       initial={{ width: "0%" }}
                       animate={{ width: "100%" }}
                       transition={{ duration: 4, ease: "linear" }}

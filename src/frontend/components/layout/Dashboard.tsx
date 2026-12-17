@@ -562,7 +562,7 @@ export default function Dashboard() {
     todos: { title: "To-Do Lists",  icon: CheckSquare, iconColor: "text-emerald-400", emptyText: "No tasks found." },
     vault: { title: "Secret Vault", icon: Lock,        iconColor: "text-amber-400",   emptyText: "Your vault is empty. Lock notes to keep them private." },
     bin:   { title: "Recycle Bin",  icon: Trash2,      iconColor: "text-red-400",     emptyText: "Recycle bin is empty." },
-    nora:  { title: "Nora AI",      icon: Bot,         iconColor: "text-fuchsia-400", emptyText: "" },
+    nora:  { title: "Nora AI",      icon: Bot,         iconColor: "text-accent", emptyText: "" },
   };
 
   const sortedNotes = [...displayedNotes].sort((a, b) => {
@@ -598,7 +598,7 @@ export default function Dashboard() {
 
 
       <main className="flex-1 flex flex-col min-h-screen">
-        <header className="sticky top-0 z-20 px-6 py-4 border-b border-white/5 bg-black/20 backdrop-blur-lg">
+        <header className="sticky top-0 z-20 px-6 py-4 border-b border-white/5 bg-[#0e1016]">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div className="flex items-center gap-3">
               <ViewIcon size={22} className={viewConfig[currentView].iconColor} />
@@ -650,7 +650,7 @@ export default function Dashboard() {
                           <div className="absolute left-0 top-12 z-20 glass-panel border border-white/10 rounded-xl p-1 min-w-[150px] shadow-xl">
                             {(["updated", "created", "title"] as SortOption[]).map((opt) => (
                               <button key={opt} onClick={() => { setSortOption(opt); setShowSortMenu(false); }}
-                                className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors ${sortOption === opt ? "text-purple-300 bg-purple-500/10" : "text-white/60 hover:text-white hover:bg-white/5"}`}>
+                                className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors ${sortOption === opt ? "text-accent bg-accent-soft" : "text-white/60 hover:text-white hover:bg-white/5"}`}>
                                 {opt === "updated" ? "Last edited" : opt === "created" ? "Date created" : "Title A–Z"}
                               </button>
                             ))}
@@ -730,7 +730,7 @@ export default function Dashboard() {
                   onClick={() => setActiveTag(activeTag === tag ? null : tag)}
                   className={`shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-all duration-200 border ${
                     activeTag === tag
-                      ? "bg-purple-500/20 border-purple-500/40 text-purple-300"
+                      ? "bg-accent-soft border-accent/40 text-accent"
                       : "bg-white/5 border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10"
                   }`}
                 >
@@ -768,7 +768,7 @@ export default function Dashboard() {
                   </p>
                   {(currentView === "all" || currentView === "vault") && !activeTag && !vaultSearchQuery && (
                     <button onClick={handleNewNote}
-                      className="md:hidden btn-sheen flex items-center gap-2 px-5 h-10 rounded-xl bg-primary text-white text-sm font-semibold shadow-lg shadow-purple-500/20">
+                      className="md:hidden btn-sheen flex items-center gap-2 px-5 h-10 rounded-xl bg-primary text-white text-sm font-semibold shadow-lg shadow-black/30">
                       <Plus size={16} />
                       {currentView === "vault" ? "Add to Vault" : "Create Note"}
                     </button>
@@ -972,7 +972,7 @@ export default function Dashboard() {
 
       {/* Mobile FAB — hidden on todos and bin views where it has no action */}
       <button onClick={handleNewNote}
-        className={`md:hidden fixed bottom-6 right-6 z-40 group w-14 h-14 rounded-full bg-primary shadow-xl shadow-purple-500/30 flex items-center justify-center text-white transition-all duration-200 hover:scale-110 hover:shadow-purple-500/50 active:scale-95 overflow-hidden ${currentView === "todos" || currentView === "bin" ? "hidden" : ""}`}
+        className={`md:hidden fixed bottom-6 right-6 z-40 group w-14 h-14 rounded-full bg-primary shadow-xl shadow-black/30 flex items-center justify-center text-white transition-all duration-200 hover:scale-110 hover:shadow-black/40 active:scale-95 overflow-hidden ${currentView === "todos" || currentView === "bin" ? "hidden" : ""}`}
         aria-label="New Note">
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute -inset-full top-0 block w-1/2 h-full bg-gradient-to-r from-transparent via-white/20 to-transparent skew-x-12 transform -translate-x-full transition-transform duration-700 ease-out group-hover:translate-x-[400%]" />

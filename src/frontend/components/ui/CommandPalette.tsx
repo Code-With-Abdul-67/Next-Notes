@@ -71,13 +71,13 @@ export default function CommandPalette({
                   background: "rgba(15, 10, 25, 0.75)",
                   backdropFilter: "blur(24px)",
                   WebkitBackdropFilter: "blur(24px)",
-                  border: "1px solid rgba(139, 92, 246, 0.2)",
-                  boxShadow: "0 25px 60px -12px rgba(0, 0, 0, 0.5), 0 0 40px rgba(139, 92, 246, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.05)",
+                  border: "1px solid rgba(79, 70, 229, 0.2)",
+                  boxShadow: "0 25px 60px -12px rgba(0, 0, 0, 0.5), 0 0 40px rgba(79, 70, 229, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.05)",
                 }}
               >
                 {/* Search Input */}
                 <div className="flex items-center px-4 border-b border-white/[0.06]">
-                  <Search className="w-5 h-5 text-purple-400/60 mr-3 shrink-0" />
+                  <Search className="w-5 h-5 text-accent/60 mr-3 shrink-0" />
                   <Command.Input
                     placeholder="Type a command or search..."
                     className="w-full bg-transparent text-white placeholder-white/30 py-4 outline-none text-[15px] font-light tracking-wide"
@@ -96,14 +96,14 @@ export default function CommandPalette({
 
                   <Command.Group
                     heading="Actions"
-                    className="[&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-purple-400/40 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2"
+                    className="[&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-white/30 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2"
                   >
                     <Command.Item
                       onSelect={() => runCommand(onNewNote)}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-white/70 data-[selected=true]:bg-purple-500/15 data-[selected=true]:text-white cursor-pointer transition-colors group"
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-white/70 data-[selected=true]:bg-accent-soft data-[selected=true]:text-white cursor-pointer transition-colors group"
                     >
-                      <div className="w-8 h-8 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center group-data-[selected=true]:bg-purple-500/20 group-data-[selected=true]:border-purple-500/30 transition-colors">
-                        <Plus className="w-4 h-4 text-purple-400" />
+                      <div className="w-8 h-8 rounded-lg bg-accent-soft border border-accent/20 flex items-center justify-center group-data-[selected=true]:bg-accent-soft group-data-[selected=true]:border-accent/30 transition-colors">
+                        <Plus className="w-4 h-4 text-accent" />
                       </div>
                       <div className="flex flex-col">
                         <span className="font-medium">Create New Note</span>
@@ -116,10 +116,10 @@ export default function CommandPalette({
 
                     <Command.Item
                       onSelect={() => runCommand(onOpenSettings)}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-white/70 data-[selected=true]:bg-purple-500/15 data-[selected=true]:text-white cursor-pointer transition-colors group"
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-white/70 data-[selected=true]:bg-accent-soft data-[selected=true]:text-white cursor-pointer transition-colors group"
                     >
-                      <div className="w-8 h-8 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center group-data-[selected=true]:bg-purple-500/20 group-data-[selected=true]:border-purple-500/30 transition-colors">
-                        <Settings className="w-4 h-4 text-purple-400" />
+                      <div className="w-8 h-8 rounded-lg bg-accent-soft border border-accent/20 flex items-center justify-center group-data-[selected=true]:bg-accent-soft group-data-[selected=true]:border-accent/30 transition-colors">
+                        <Settings className="w-4 h-4 text-accent" />
                       </div>
                       <div className="flex flex-col">
                         <span className="font-medium">App Settings & Themes</span>
@@ -133,7 +133,7 @@ export default function CommandPalette({
 
                   <Command.Group
                     heading="Navigation"
-                    className="[&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-purple-400/40 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2"
+                    className="[&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-white/30 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2"
                   >
                     <Command.Item
                       onSelect={() => runCommand(() => onNavigate("all"))}
@@ -177,10 +177,10 @@ export default function CommandPalette({
 
                     <Command.Item
                       onSelect={() => runCommand(() => onNavigate("nora"))}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-white/70 data-[selected=true]:bg-fuchsia-500/15 data-[selected=true]:text-white cursor-pointer transition-colors group"
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-white/70 data-[selected=true]:bg-accent-soft data-[selected=true]:text-white cursor-pointer transition-colors group"
                     >
-                      <div className="w-8 h-8 rounded-lg bg-fuchsia-500/10 border border-fuchsia-500/20 flex items-center justify-center group-data-[selected=true]:bg-fuchsia-500/20 group-data-[selected=true]:border-fuchsia-500/30 transition-colors">
-                        <Bot className="w-4 h-4 text-fuchsia-400" />
+                      <div className="w-8 h-8 rounded-lg bg-accent-soft border border-accent/20 flex items-center justify-center group-data-[selected=true]:bg-accent-soft group-data-[selected=true]:border-accent/30 transition-colors">
+                        <Bot className="w-4 h-4 text-accent" />
                       </div>
                       <span className="font-medium">Nora AI</span>
                     </Command.Item>
@@ -188,7 +188,7 @@ export default function CommandPalette({
 
                   <Command.Group
                     heading="Account"
-                    className="[&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-purple-400/40 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2"
+                    className="[&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-white/30 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2"
                   >
                     <Command.Item
                       onSelect={() => runCommand(onLogout)}

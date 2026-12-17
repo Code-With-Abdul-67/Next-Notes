@@ -57,7 +57,7 @@ export default function ShortcutsModal({ isOpen, onClose }: ShortcutsModalProps)
         {() => (
           <>
             <ModalHeader className="flex gap-3 items-center">
-              <div className="w-8 h-8 rounded-full bg-purple-500/15 border border-purple-500/25 flex items-center justify-center text-purple-400">
+              <div className="w-8 h-8 rounded-full bg-accent-soft border border-accent/25 flex items-center justify-center text-accent">
                 <Keyboard size={16} />
               </div>
               <span className="font-semibold">Keyboard Shortcuts</span>

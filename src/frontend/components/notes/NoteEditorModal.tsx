@@ -284,7 +284,7 @@ export default function NoteEditorModal({
                       aria-label="Use a template"
                       onClick={() => setShowTemplates((v) => !v)}
                       className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-200 ${
-                        showTemplates ? "text-purple-400 bg-purple-500/10" : "text-white/30 hover:text-white hover:bg-white/5"
+                        showTemplates ? "text-accent bg-accent-soft" : "text-white/30 hover:text-white hover:bg-white/5"
                       }`}
                     >
                       <FileText size={15} />
@@ -380,7 +380,7 @@ export default function NoteEditorModal({
                   aria-label={previewMode ? "Edit mode" : "Preview markdown"}
                   onClick={() => setPreviewMode((v) => !v)}
                   className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-200 ${
-                    previewMode ? "text-purple-400 bg-purple-500/10" : "text-white/30 hover:text-white hover:bg-white/5"
+                    previewMode ? "text-accent bg-accent-soft" : "text-white/30 hover:text-white hover:bg-white/5"
                   }`}
                 >
                   {previewMode ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -392,7 +392,7 @@ export default function NoteEditorModal({
                   aria-label={isPinned ? "Unpin Note" : "Pin Note"}
                   onClick={() => { setIsPinned(!isPinned); setDirty(true); }}
                   className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-200 ${
-                    isPinned ? "text-purple-400 bg-purple-500/10" : "text-white/30 hover:text-white hover:bg-white/5"
+                    isPinned ? "text-accent bg-accent-soft" : "text-white/30 hover:text-white hover:bg-white/5"
                   }`}
                 >
                   <Pin size={16} fill={isPinned ? "currentColor" : "none"} />
@@ -422,7 +422,7 @@ export default function NoteEditorModal({
                 classNames={{
                   inputWrapper: "glass-input text-white",
                   input: "text-white text-base font-semibold placeholder:text-white/30",
-                  label: "text-purple-300/70",
+                  label: "text-white/50",
                 }}
               />
 
@@ -432,14 +432,14 @@ export default function NoteEditorModal({
                 {tags.map((tag) => (
                   <span
                     key={tag}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/15 border border-purple-500/25 text-[11px] text-purple-300 font-medium"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent-soft border border-accent/25 text-[11px] text-accent font-medium"
                   >
                     {tag}
                     <button
                       type="button"
                       aria-label={`Remove tag ${tag}`}
                       onClick={() => { setTags((prev) => prev.filter((t) => t !== tag)); setDirty(true); }}
-                      className="text-purple-400/60 hover:text-purple-300 transition-colors"
+                      className="text-accent/60 hover:text-accent transition-colors"
                     >
                       <X size={10} />
                     </button>
@@ -464,12 +464,12 @@ export default function NoteEditorModal({
                       prose-headings:text-white prose-headings:font-bold
                       prose-p:text-white/75 prose-p:leading-relaxed
                       prose-strong:text-white prose-em:text-white/80
-                      prose-code:text-purple-300 prose-code:bg-purple-500/10 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-xs prose-code:before:content-none prose-code:after:content-none
+                      prose-code:text-accent prose-code:bg-accent-soft prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-xs prose-code:before:content-none prose-code:after:content-none
                       prose-pre:bg-white/5 prose-pre:border prose-pre:border-white/10 prose-pre:rounded-xl
                       prose-blockquote:border-l-purple-500 prose-blockquote:text-white/60
                       prose-ul:text-white/75 prose-ol:text-white/75
-                      prose-li:marker:text-purple-400
-                      prose-a:text-purple-400 prose-a:no-underline hover:prose-a:underline
+                      prose-li:marker:text-accent
+                      prose-a:text-accent prose-a:no-underline hover:prose-a:underline
                       prose-hr:border-white/10
                       prose-table:text-white/75 prose-th:text-white prose-th:border-white/10 prose-td:border-white/10">
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
@@ -490,7 +490,7 @@ export default function NoteEditorModal({
                   classNames={{
                     inputWrapper: "glass-input text-white",
                     input: "text-white text-sm placeholder:text-white/20 leading-relaxed font-mono",
-                    label: "text-purple-300/70",
+                    label: "text-white/50",
                   }}
                 />
               )}
@@ -512,7 +512,7 @@ export default function NoteEditorModal({
               <span className="text-xs text-white/40">
                 {autoSaveStatus === "saving" || isSaving ? (
                   <span className="flex items-center gap-1.5">
-                    <Loader2 size={12} className="animate-spin text-purple-400" />
+                    <Loader2 size={12} className="animate-spin text-accent" />
                     <span>Saving…</span>
                   </span>
                 ) : autoSaveStatus === "saved" ? (
@@ -535,7 +535,7 @@ export default function NoteEditorModal({
                   type="button"
                   onClick={handleSave}
                   disabled={isSaving}
-                  className="btn-sheen px-4 h-9 rounded-xl text-sm font-semibold text-white bg-primary shadow-lg shadow-purple-500/20 hover:brightness-110 hover:shadow-purple-500/40 transition-all duration-200 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="btn-sheen px-4 h-9 rounded-xl text-sm font-semibold text-white bg-primary shadow-lg shadow-black/30 hover:brightness-110 hover:shadow-black/40 transition-all duration-200 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
                   Save Note
