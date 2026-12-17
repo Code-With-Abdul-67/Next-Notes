@@ -423,9 +423,6 @@ export default function SettingsModal({
                           </p>
                         </div>
                       </div>
-                      <span className="shrink-0 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/25">
-                        In Development
-                      </span>
                     </div>
 
                     {/* Progress bar — the limit left for the API keys */}
