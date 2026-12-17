@@ -491,10 +491,21 @@ export default function SettingsModal({
                       </p>
                     </div>
 
-                    {/* Add key */}
-                    <div className="space-y-2">
+                    {/* Add your own key — the featured, secure way */}
+                    <div className="rounded-2xl border border-accent bg-accent-soft p-4 space-y-3">
+                      <div className="flex items-center gap-2">
+                        <Lock size={15} className="text-accent" />
+                        <h4 className="text-sm font-bold text-white">Add your own API key</h4>
+                      </div>
+                      <p className="text-[12px] text-white/60 leading-relaxed">
+                        Your key is <span className="text-white/90 font-semibold">yours alone</span>. It is
+                        stored <span className="text-white/90 font-semibold">only in your browser</span>{" "}
+                        (localStorage), never written to a file, never uploaded to our server for storage,
+                        and never shared. When you ask Nora, the app sends it once, securely, through its
+                        own server to SenseNova — and nothing is logged or kept.
+                      </p>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-white/30">
-                        Add your own SenseNova keys ({importedKeys.length}/{NORA_MAX_IMPORT_KEYS})
+                        SenseNova keys added ({importedKeys.length}/{NORA_MAX_IMPORT_KEYS})
                       </p>
                       <div className="flex items-center gap-2">
                         <Input
@@ -564,8 +575,7 @@ export default function SettingsModal({
                     ) : (
                       <div className="rounded-xl border border-dashed border-white/10 p-4 text-center">
                         <p className="text-[11px] text-white/35">
-                          No keys imported yet. Nora will fall back to its {NORA_MAX_KEY_POOL} default
-                          slots until you add your own.
+                          No keys added yet. Add your SenseNova key above to start chatting with Nora.
                         </p>
                       </div>
                     )}

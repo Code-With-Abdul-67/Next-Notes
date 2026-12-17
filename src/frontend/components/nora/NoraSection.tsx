@@ -267,8 +267,8 @@ export default function NoraSection() {
             Keys are consumed <span className="text-white/80 font-medium">one after another</span>{" "}
             through an if/else ladder — when a key hits its rate limit, Nora
             automatically falls through to the next one. You can import up to{" "}
-            {NORA_MAX_IMPORT_KEYS} of your own SenseNova keys; the rest of the pool
-            is filled by the 10 defaults in apikeys.json.
+            {NORA_MAX_IMPORT_KEYS} of your own SenseNova keys in Settings — they
+            stay in your browser and are used one after another.
           </p>
         </div>
 

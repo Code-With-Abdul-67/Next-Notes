@@ -4,17 +4,15 @@
  * Nora AI agent — the SenseNova key engine.
  *
  * This module owns the API key pool for the Nora agent:
- *  - up to 10 slots, filled first by the user's imported keys (localStorage),
- *    then by the 10 default keys in apikeys.json;
+ *  - up to 10 slots, filled ONLY by the user's own keys (localStorage) — no
+ *    keys are shipped in the codebase, so nothing sensitive ever hits git;
  *  - keys are consumed ONE AFTER ANOTHER through an explicit if/else ladder
  *    (getKeyByLadder), exactly as specified;
  *  - each key carries a health status (green / yellow / red) verified against
- *    Google's servers (checkKeyStatus) and shown as a segmented progress bar;
+ *    SenseNova's servers (checkKeyStatus) and shown as a segmented bar;
  *  - when a key is exhausted (HTTP 429), askNora marks it red and falls
  *    through to the next key automatically.
  */
-
-import defaultKeys from "./apikeys.json";
 
 export const NORA_MAX_KEY_POOL = 10;
 export const NORA_MAX_IMPORT_KEYS = 10;
@@ -26,11 +24,6 @@ export type KeyStatus = "green" | "yellow" | "red" | "unknown";
 const IMPORTED_STORAGE_KEY = "next_notes_nora_api_keys";
 const STATUS_STORAGE_KEY = "next_notes_nora_key_statuses";
 const CHANGE_EVENT = "nora-keys-changed";
-
-/** The default pool from apikeys.json (10 slots). */
-const DEFAULT_KEYS: string[] = (defaultKeys.keys || []).map((k) =>
-  typeof k === "string" ? k : ""
-);
 
 // ─── Imported keys (localStorage, max NORA_MAX_IMPORT_KEYS) ────────────────
 
@@ -77,8 +70,8 @@ export function removeApiKey(index: number) {
 // ─── Pool assembly ──────────────────────────────────────────────────────────
 
 /**
- * The full pool of up to 10 slots: imported keys first, then the default keys
- * from apikeys.json. Empty/default slots are null.
+ * The full pool of up to 10 slots, filled ONLY with the user's own keys
+ * (imported first). Remaining slots are null — no keys ship in the codebase.
  */
 export function getKeyPool(): {
   keys: (string | null)[];
@@ -88,14 +81,11 @@ export function getKeyPool(): {
   const imported = getImportedKeys();
   const keys: (string | null)[] = [...imported];
   const slotsLeft = Math.max(0, NORA_MAX_KEY_POOL - keys.length);
-  for (let i = 0; i < slotsLeft; i++) {
-    const def = DEFAULT_KEYS[i] && DEFAULT_KEYS[i].trim() ? DEFAULT_KEYS[i] : null;
-    keys.push(def);
-  }
+  for (let i = 0; i < slotsLeft; i++) keys.push(null);
   return {
     keys,
     importedCount: imported.length,
-    defaultCount: keys.filter((k) => k).length - imported.length,
+    defaultCount: 0,
   };
 }
 
