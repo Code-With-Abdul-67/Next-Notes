@@ -21,8 +21,6 @@ export const NORA_MAX_IMPORT_KEYS = 10;
 export const NORA_GITHUB_URL = "https://github.com/Code-With-Abdul-67/Next-Notes";
 export const NORA_MODEL = "gemini-2.0-flash";
 
-const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
-
 export type KeyStatus = "green" | "yellow" | "red" | "unknown";
 
 const IMPORTED_STORAGE_KEY = "next_notes_nora_api_keys";
@@ -170,23 +168,16 @@ export function getKeyStatus(key: string | null): KeyStatus {
  */
 export async function checkKeyStatus(key: string): Promise<KeyStatus> {
   try {
-    const res = await fetch(`${API_BASE}/models?key=${encodeURIComponent(key)}`, {
-      method: "GET",
+    const res = await fetch("/api/nora/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key }),
     });
-    if (res.status === 200) {
-      setKeyStatus(key, "green");
-      return "green";
-    }
-    if (res.status === 429) {
-      setKeyStatus(key, "red");
-      return "red";
-    }
-    if (res.status === 400 || res.status === 403) {
-      setKeyStatus(key, "red");
-      return "red";
-    }
-    setKeyStatus(key, "yellow");
-    return "yellow";
+    const data = await res.json().catch(() => ({}));
+    const status: KeyStatus =
+      data.status === "green" || data.status === "red" ? data.status : "yellow";
+    setKeyStatus(key, status);
+    return status;
   } catch {
     setKeyStatus(key, "yellow");
     return "yellow";
@@ -226,27 +217,17 @@ export async function askNora(prompt: string): Promise<NoraReply> {
     const key = pool[i];
     if (!key) continue;
     try {
-      const res = await fetch(
-        `${API_BASE}/models/${NORA_MODEL}:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-          }),
-        }
-      );
-      if (res.status === 200) {
-        const data = await res.json().catch(() => null);
-        const text =
-          data?.candidates?.[0]?.content?.parts
-            ?.map((p: { text?: string }) => p.text || "")
-            .join("") || "";
+      const res = await fetch("/api/nora/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, key }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 200 && data.reply) {
         setKeyStatus(key, "green");
-        return { reply: text || "(no reply)", keyIndex: i };
+        return { reply: data.reply as string, keyIndex: i };
       }
       if (res.status === 429) {
-        // Quota exhausted — ask Google to confirm, then fall through.
         setKeyStatus(key, "red");
         lastError = "key exhausted (429)";
         continue;
@@ -257,8 +238,7 @@ export async function askNora(prompt: string): Promise<NoraReply> {
         continue;
       }
       setKeyStatus(key, "yellow");
-      const data = await res.json().catch(() => null);
-      lastError = data?.error?.message || `HTTP ${res.status}`;
+      lastError = (data.error as string) || `HTTP ${res.status}`;
     } catch (e) {
       setKeyStatus(key, "yellow");
       lastError = String(e);
