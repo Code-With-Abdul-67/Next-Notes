@@ -46,7 +46,27 @@ A premium, secure, and beautifully designed note-taking workspace built with **N
 - Soft-delete notes — move to bin and recover later
 - Permanently delete individual notes or empty the entire bin
 - Notes in the bin cannot be edited
-  
+
+### 6- 🤖 Nora AI
+- **Chat assistant** — ask anything and get an answer, powered by SenseNova (`sensenova-6.8-flash-lite`)
+- **Templates** — one-click "Summarize all notes" and "Fix grammar in notes"
+- **Bring your own API key** — paste a SenseNova key in Settings; it is stored only in your browser's `localStorage` (up to 10 keys), never written to a file, the repo, or the database
+- **Key pool with health checks** — keys are tried one at a time; exhausted or rejected keys turn red and the next one is used automatically
+- **Server-side proxy** — every request goes through the app's own backend, so the browser never talks to SenseNova directly (no CORS issues)
+- **Server-built prompts** — the summarize/grammar templates read your notes from the database on the server, so full note text never round-trips through the browser. Vault notes are skipped
+
+### 7- 🎨 Themes
+- **Nine built-in themes** plus a **custom theme** (accent, background gradient, glow, blur)
+- **Sober default** — quiet dark theme with an indigo accent; the vivid ones (Black Pink, Cyber Neon, Synthwave, etc.) are opt-in
+- **Theme-reactive UI** — the active theme drives the accent color, surfaces, and borders through CSS variables
+- **Per-user persistence** — theme choice is saved to the database and applied instantly
+
+### 8- ⚡ Command Palette & Settings
+- **Command palette** — `Ctrl+K` / `Cmd+K` to jump between sections, create a note, open settings, or log out
+- **Settings modal** — three tabs: Theme Styling, My Account, and Nora AI
+- **Keyboard shortcuts modal** — a quick reference for all shortcuts
+- **PWA install prompt** — add the app to your home screen / desktop
+
 ---
 
 ## 🛡️ Security
@@ -61,6 +81,7 @@ A premium, secure, and beautifully designed note-taking workspace built with **N
 | Input sanitization | Title capped at 500 chars, content at 100k chars |
 | Permanent delete guard | Notes must be in bin before permanent deletion |
 | Session security | JWT strategy, `refetchOnWindowFocus: false` |
+| AI keys | Stored only in the browser (`localStorage`); never committed, never persisted server-side |
 
 ---
 
@@ -73,10 +94,14 @@ A premium, secure, and beautifully designed note-taking workspace built with **N
 | Database | PostgreSQL via Prisma 6 |
 | Auth | NextAuth.js v4 + Google OAuth |
 | Encryption | Web Crypto API (AES-256-GCM) |
+| AI | SenseNova API (OpenAI-compatible) |
 | UI Components | NextUI v2 |
 | Animations | Framer Motion |
 | Icons | Lucide React |
 | Styling | Tailwind CSS v3 |
+| Markdown | react-markdown + remark-gfm |
+| Command palette | cmdk |
+| Drag & drop | @hello-pangea/dnd |
 | Email | Nodemailer + Gmail SMTP |
 | Deployment | Vercel |
 
@@ -90,6 +115,8 @@ src/
 │   ├── api/
 │   │   ├── auth/[...nextauth]/   # NextAuth route
 │   │   ├── notes/                # CRUD + empty-bin + duplicate
+│   │   ├── todos/                # To-do CRUD + clear completed
+│   │   ├── nora/                 # AI proxy: ask, check, notes (templates)
 │   │   ├── user/                 # Account deletion
 │   │   └── vault/                # Setup, verify, reset, delete
 │   ├── globals.css               # Glass UI + sheen animation utilities
@@ -102,12 +129,18 @@ src/
 │       └── email.ts              # Nodemailer Gmail SMTP
 └── frontend/
     ├── components/
-    │   ├── layout/               # Dashboard, Sidebar, InstallPrompt
+    │   ├── layout/               # Dashboard, Sidebar, InstallPrompt, UpdatePrompt
     │   ├── notes/                # NoteCard, NoteEditorModal
+    │   ├── todos/                # TodoList, TodoCard
+    │   ├── nora/                 # NoraSection (chat + templates)
     │   ├── vault/                # VaultLock, VaultReset, VaultUnlockModal
-    │   └── ui/                   # ConfirmationModal, Toast
+    │   └── ui/                   # CommandPalette, SettingsModal, ShortcutsModal, Toast
+    ├── context/
+    │   └── ThemeContext.tsx      # Theme palettes + CSS-variable application
     └── lib/
-        └── crypto.ts             # AES-256-GCM encrypt/decrypt utilities
+        ├── crypto.ts             # AES-256-GCM encrypt/decrypt utilities
+        ├── apikeys.tsx           # Nora key pool (localStorage) + ladder
+        └── useIsMac.ts           # Platform detection for shortcut hints
 ```
 
 
@@ -115,5 +148,4 @@ src/
 
 - **Vault password reset deletes all vault notes** — this is intentional. Because encryption is client-side, the server cannot re-encrypt notes with the new password. This is the same behaviour as professional password managers.
 - **Vault search** — vault notes store empty strings in the database (encrypted data is in a separate field), so server-side search doesn't match vault notes.
-
-
+- **Nora AI keys** — keys live only in the browser. Clearing site data removes them, and you'll need to paste a key again in Settings. There are two SenseNova gateways, `.ai` (international) and `.cn` (mainland China); a key from one doesn't work on the other, and this app uses the international one.
