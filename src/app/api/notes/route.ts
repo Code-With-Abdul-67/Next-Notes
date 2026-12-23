@@ -2,11 +2,16 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/backend/lib/auth";
 import { prisma } from "@/backend/lib/prisma";
-
-const MAX_TITLE_LENGTH = 500;
-const MAX_CONTENT_LENGTH = 100_000;
-const VALID_COLORS = new Set(["red", "orange", "yellow", "green", "blue", "purple", "pink"]);
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import {
+  FolderAccessError,
+  MAX_CONTENT_LENGTH,
+  MAX_TITLE_LENGTH,
+  NoteValidationError,
+  normalizeEncryptedData,
+  UUID_RE,
+  validateNoteRecord,
+  VALID_COLORS,
+} from "@/backend/lib/notes";
 
 export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
@@ -76,7 +81,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { isPinned, isLocked, encryptedData } = body;
+    const { isPinned, isLocked } = body;
 
     const title = typeof body.title === "string" ? body.title.slice(0, MAX_TITLE_LENGTH) : "";
     const content = typeof body.content === "string" ? body.content.slice(0, MAX_CONTENT_LENGTH) : "";
@@ -84,49 +89,64 @@ export async function POST(request: Request) {
     const tags = typeof body.tags === "string" ? body.tags.slice(0, 500) : "";
     const locked = isLocked === true;
     const clientId = typeof body.id === "string" ? body.id : null;
+    const encryptedData = normalizeEncryptedData(body.encryptedData, null);
+    const folderId = typeof body.folderId === "string" && body.folderId ? body.folderId : null;
 
-    if (locked) {
-      if (!clientId || !UUID_RE.test(clientId)) {
-        return NextResponse.json(
-          { error: "A locked note needs a valid client UUID." },
-          { status: 400 }
-        );
-      }
-      if (typeof encryptedData !== "string" || encryptedData.length === 0) {
-        return NextResponse.json(
-          { error: "A locked note needs ciphertext." },
-          { status: 400 }
-        );
-      }
-      if (title || content || tags) {
-        return NextResponse.json(
-          { error: "A locked note must not contain plaintext." },
-          { status: 400 }
-        );
-      }
+    if (locked && (!clientId || !UUID_RE.test(clientId))) {
+      return NextResponse.json(
+        { error: "A locked note needs a valid client UUID." },
+        { status: 400 }
+      );
     }
+
+    validateNoteRecord({ title, content, tags, encryptedData, isLocked: locked });
 
     if (!title && !content && !encryptedData) {
       return NextResponse.json({ error: "Note must have either a title or content" }, { status: 400 });
     }
 
-    const note = await prisma.note.create({
-      data: {
-        id: locked ? clientId! : undefined,
-        title,
-        content,
-        encryptedData: typeof encryptedData === "string" ? encryptedData : null,
-        color,
-        tags,
-        isPinned: isPinned === true,
-        isLocked: locked,
-        isDeleted: false,
-        userId,
-      },
+    const note = await prisma.$transaction(async (tx) => {
+      if (folderId) {
+        const folder = await tx.folder.findUnique({
+          where: { id: folderId },
+          select: { userId: true, encryptedName: true },
+        });
+        if (!folder || folder.userId !== userId) {
+          throw new FolderAccessError();
+        }
+        if (locked && !folder.encryptedName) {
+          throw new NoteValidationError("A locked note needs a vault folder.");
+        }
+        if (!locked && folder.encryptedName) {
+          throw new NoteValidationError("A plaintext note cannot use a vault folder.");
+        }
+      }
+
+      return tx.note.create({
+        data: {
+          id: locked ? clientId! : undefined,
+          title,
+          content,
+          encryptedData,
+          color,
+          tags,
+          isPinned: isPinned === true,
+          isLocked: locked,
+          isDeleted: false,
+          userId,
+          folderId,
+        },
+      });
     });
 
     return NextResponse.json(note);
   } catch (error) {
+    if (error instanceof FolderAccessError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof NoteValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     if (typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002") {
       return NextResponse.json({ error: "Conflict" }, { status: 409 });
     }

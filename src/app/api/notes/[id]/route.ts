@@ -2,10 +2,15 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/backend/lib/auth";
 import { prisma } from "@/backend/lib/prisma";
-
-const MAX_TITLE_LENGTH = 500;
-const MAX_CONTENT_LENGTH = 100_000;
-const VALID_COLORS = new Set(["red", "orange", "yellow", "green", "blue", "purple", "pink"]);
+import {
+  FolderAccessError,
+  MAX_CONTENT_LENGTH,
+  MAX_TITLE_LENGTH,
+  NoteValidationError,
+  normalizeEncryptedData,
+  validateNoteRecord,
+  VALID_COLORS,
+} from "@/backend/lib/notes";
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions);
@@ -28,9 +33,8 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     }
 
     const body = await request.json();
-    const { isPinned, isDeleted, isLocked, encryptedData } = body;
+    const { isPinned, isDeleted } = body;
 
-    // Sanitize string fields
     const title = typeof body.title === "string"
       ? body.title.slice(0, MAX_TITLE_LENGTH)
       : note.title;
@@ -43,25 +47,56 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     const tags = typeof body.tags === "string"
       ? body.tags.slice(0, 500)
       : note.tags;
+    const nextLocked = body.isLocked !== undefined ? body.isLocked === true : note.isLocked;
+    const encryptedData = normalizeEncryptedData(body.encryptedData, note.encryptedData);
+    const folderId =
+      body.folderId !== undefined
+        ? (typeof body.folderId === "string" && body.folderId ? body.folderId : null)
+        : note.folderId;
 
-    const updatedNote = await prisma.note.update({
-      where: { id },
-      data: {
-        title: body.title !== undefined ? title : note.title,
-        content: body.content !== undefined ? content : note.content,
-        encryptedData: encryptedData !== undefined
-          ? (typeof encryptedData === "string" ? encryptedData : null)
-          : note.encryptedData,
-        isPinned: isPinned !== undefined ? isPinned === true : note.isPinned,
-        isDeleted: isDeleted !== undefined ? isDeleted === true : note.isDeleted,
-        isLocked: isLocked !== undefined ? isLocked === true : note.isLocked,
-        color,
-        tags: body.tags !== undefined ? tags : note.tags,
-      },
+    validateNoteRecord({ title, content, tags, encryptedData, isLocked: nextLocked });
+
+    const updatedNote = await prisma.$transaction(async (tx) => {
+      if (folderId) {
+        const folder = await tx.folder.findUnique({
+          where: { id: folderId },
+          select: { userId: true, encryptedName: true },
+        });
+        if (!folder || folder.userId !== userId) {
+          throw new FolderAccessError();
+        }
+        if (nextLocked && !folder.encryptedName) {
+          throw new NoteValidationError("A locked note needs a vault folder.");
+        }
+        if (!nextLocked && folder.encryptedName) {
+          throw new NoteValidationError("A plaintext note cannot use a vault folder.");
+        }
+      }
+
+      return tx.note.update({
+        where: { id },
+        data: {
+          title,
+          content,
+          encryptedData,
+          isPinned: isPinned !== undefined ? isPinned === true : note.isPinned,
+          isDeleted: isDeleted !== undefined ? isDeleted === true : note.isDeleted,
+          isLocked: nextLocked,
+          color,
+          tags,
+          folderId,
+        },
+      });
     });
 
     return NextResponse.json(updatedNote);
   } catch (error) {
+    if (error instanceof FolderAccessError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof NoteValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("Error updating note:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
