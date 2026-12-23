@@ -33,7 +33,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark h-full">
+    // suppressHydrationWarning: browser extensions (e.g. webcrx) add
+    // attributes to <html> before React hydrates. Scoped to this element.
+    <html lang="en" className="dark h-full" suppressHydrationWarning>
       <head>
         {/* Fallback for service worker script link */}
         <link rel="apple-touch-icon" href="/icons/icon.svg" />
