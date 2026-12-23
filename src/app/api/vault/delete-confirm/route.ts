@@ -2,34 +2,53 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/backend/lib/auth";
 import { prisma } from "@/backend/lib/prisma";
+import { consumeOtp } from "@/backend/lib/otp";
+import {
+  DELETE_CONFIRM,
+  noStore,
+  vaultError,
+} from "@/backend/lib/vault";
 
-export async function DELETE() {
+/** DELETE /api/vault/delete-confirm: delete the vault after a vault_delete OTP. */
+export async function DELETE(request: Request) {
   const session = await getServerSession(authOptions);
-  
   if (!session || !session.user || !session.user.email) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return noStore(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   }
 
   const userId = (session.user as { id: string }).id;
+  const email = session.user.email;
 
   try {
-    // Drop all locked notes and reset the vault password block
-    await prisma.$transaction([
-      prisma.note.deleteMany({
-        where: { 
-          userId: userId, 
-          isLocked: true 
-        },
-      }),
-      prisma.user.update({
+    const body = await request.json().catch(() => null);
+    const data = body as Record<string, unknown> | null;
+    if (!data || data.confirm !== DELETE_CONFIRM) {
+      return noStore(
+        NextResponse.json({ error: "Type DELETE_VAULT to confirm." }, { status: 400 })
+      );
+    }
+    if (typeof data.code !== "string" || !/^\d{6}$/.test(data.code)) {
+      return noStore(
+        NextResponse.json({ error: "A 6-digit code is required." }, { status: 400 })
+      );
+    }
+
+    const ok = await consumeOtp(email, "vault_delete", data.code as string);
+    if (!ok) {
+      return noStore(NextResponse.json({ error: "Invalid or expired code." }, { status: 403 }));
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.vault.deleteMany({ where: { userId } });
+      await tx.note.deleteMany({ where: { userId, isLocked: true } });
+      await tx.user.update({
         where: { id: userId },
         data: { vaultPassword: null },
-      }),
-    ]);
+      });
+    });
 
-    return NextResponse.json({ success: true, message: "Vault deleted completely" });
+    return noStore(NextResponse.json({ ok: true }));
   } catch (error) {
-    console.error("Database deletion error:", error);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    return vaultError(error);
   }
 }

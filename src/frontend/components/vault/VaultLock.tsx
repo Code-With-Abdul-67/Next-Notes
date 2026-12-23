@@ -1,153 +1,133 @@
 "use client";
 
 import { useState } from "react";
-import { Lock, KeyRound, Loader2, ArrowRight } from "lucide-react";
-import { Input, Card, CardBody, CardHeader } from "@nextui-org/react";
-import { motion, AnimatePresence } from "framer-motion";
-import VaultReset from "./VaultReset";
+import { Card, CardBody, CardHeader, Input } from "@nextui-org/react";
+import { ArrowLeft, ArrowRight, KeyRound, Loader2, Lock, ShieldCheck } from "lucide-react";
+import { validatePasswordStrength } from "@/frontend/lib/crypto/keys";
+import { useVault } from "@/frontend/lib/vault/useVault";
 import Toast, { useToast } from "@/frontend/components/ui/Toast";
 
 interface VaultLockProps {
-  onUnlock: (password: string) => void;
-  hasVaultPassword: boolean;
-  onPasswordSet: (password: string) => void;
+  onRecoveryKey: (key: string) => void;
 }
 
-type PasswordStrength = "empty" | "weak" | "normal" | "excellent";
+type Mode = "unlock" | "setup" | "recovery";
 
-function getPasswordStrength(pwd: string): PasswordStrength {
-  if (!pwd) return "empty";
-  if (pwd.length < 6) return "weak";
-  const hasUpper = /[A-Z]/.test(pwd);
-  const hasLower = /[a-z]/.test(pwd);
-  const hasNumber = /[0-9]/.test(pwd);
-  const hasSymbol = /[^A-Za-z0-9]/.test(pwd);
-  const variety = [hasUpper, hasLower, hasNumber, hasSymbol].filter(Boolean).length;
-  if (pwd.length >= 10 && variety >= 3) return "excellent";
-  return "normal";
-}
-
-const STRENGTH_CONFIG: Record<PasswordStrength, { label: string; color: string; barColor: string; segments: number }> = {
-  empty:     { label: "",          color: "text-white/30",   barColor: "bg-white/10",    segments: 0 },
-  weak:      { label: "Weak",      color: "text-red-400",    barColor: "bg-red-500",     segments: 1 },
-  normal:    { label: "Normal",    color: "text-yellow-400", barColor: "bg-yellow-400",  segments: 2 },
-  excellent: { label: "Excellent", color: "text-green-400",  barColor: "bg-green-500",   segments: 3 },
-};
-
-function PasswordStrengthBar({ password }: { password: string }) {
-  const strength = getPasswordStrength(password);
-  const config = STRENGTH_CONFIG[strength];
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex gap-1.5">
-        {[1, 2, 3].map((seg) => (
-          <motion.div
-            key={seg}
-            className="h-1.5 flex-1 rounded-full overflow-hidden bg-white/10"
-          >
-            <motion.div
-              className={`h-full rounded-full ${seg <= config.segments ? config.barColor : "bg-transparent"}`}
-              initial={{ width: 0 }}
-              animate={{ width: seg <= config.segments ? "100%" : "0%" }}
-              transition={{ duration: 0.3, ease: "easeOut", delay: seg * 0.05 }}
-            />
-          </motion.div>
-        ))}
-      </div>
-      <div className="flex items-center justify-between">
-        <span className="text-[11px] text-white/30">
-          {password.length > 0 ? `${password.length} characters` : ""}
-        </span>
-        <AnimatePresence mode="wait">
-          {strength !== "empty" && (
-            <motion.span
-              key={strength}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.2 }}
-              className={`text-[11px] font-semibold ${config.color}`}
-            >
-              {config.label}
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </div>
-    </div>
-  );
-}
-
-export default function VaultLock({ onUnlock, hasVaultPassword, onPasswordSet }: VaultLockProps) {
+export default function VaultLock({ onRecoveryKey }: VaultLockProps) {
+  const { metadata, state, setup, unlock, recover, error } = useVault();
+  const { toasts, addToast, removeToast } = useToast();
+  const [mode, setMode] = useState<Mode>(metadata ? "unlock" : "setup");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [recoveryKey, setRecoveryKey] = useState("");
+  const [code, setCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [isResetting, setIsResetting] = useState(false);
-  const isSetupMode = !hasVaultPassword;
-  const { toasts, addToast, removeToast } = useToast();
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  const handleSetup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (password.length < 4) { addToast("error", "Master password must be at least 4 characters long."); return; }
-    if (password !== confirmPassword) { addToast("error", "Passwords do not match."); return; }
+  const isSetup = mode === "setup";
+  const isRecovery = mode === "recovery";
+
+  const handleSetup = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const check = validatePasswordStrength(password);
+    if (!check.ok) {
+      setLocalError(check.reason);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setLocalError("Passwords do not match.");
+      return;
+    }
+    setLocalError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/vault/setup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      const data = await res.json();
-      if (!res.ok) { addToast("error", data.error || "Failed to set up master password."); }
-      else { onPasswordSet(password); }
-    } catch { addToast("error", "Something went wrong. Please try again."); }
-    finally { setLoading(false); }
+      const result = await setup(password);
+      setPassword("");
+      setConfirmPassword("");
+      onRecoveryKey(result.recoveryKey);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : "Could not create the vault.");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!password) { addToast("error", "Please enter your master password."); return; }
+  const handleUnlock = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!password) {
+      setLocalError("Enter your master password.");
+      return;
+    }
+    setLocalError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/vault/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      const data = await res.json();
-      if (!res.ok) { addToast("error", data.error || "Incorrect master password."); }
-      else { onUnlock(password); }
-    } catch { addToast("error", "Something went wrong. Please try again."); }
-    finally { setLoading(false); }
+      await unlock(password);
+      setPassword("");
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : "Incorrect password.");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleResetRequest = async () => {
+  const handleSendCode = async () => {
+    setLocalError(null);
     setLoading(true);
     try {
-      const res = await fetch("/api/vault/reset-request", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) {
-        addToast("error", data.error || "Failed to send reset email.");
-      } else {
-        setPassword("");
-        setConfirmPassword("");
-        setIsResetting(true);
+      const response = await fetch("/api/vault/recover-request", { method: "POST" });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(typeof data.error === "string" ? data.error : "Could not send the recovery code.");
       }
-    } catch { addToast("error", "Something went wrong. Please try again."); }
-    finally { setLoading(false); }
+      setCodeSent(true);
+      addToast("vault", "Recovery code sent to your email.");
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : "Could not send the recovery code.");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  if (isResetting) {
-    return (
-      <VaultReset
-        onCancel={() => setIsResetting(false)}
-        onResetSuccess={() => {
-          setIsResetting(false);
-          setPassword("");
-        }}
-      />
-    );
-  }
+  const handleRecover = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const check = validatePasswordStrength(password);
+    if (!check.ok) {
+      setLocalError(check.reason);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setLocalError("Passwords do not match.");
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      setLocalError("Enter the 6-digit code from your email.");
+      return;
+    }
+    setLocalError(null);
+    setLoading(true);
+    try {
+      const result = await recover(recoveryKey.trim(), password, code);
+      setPassword("");
+      setConfirmPassword("");
+      setCode("");
+      if (!result.notificationSent) {
+        addToast("error", "Recovery succeeded, but the security email could not be sent.");
+      }
+      onRecoveryKey(result.recoveryKey);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : "Could not recover the vault.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const title = isSetup ? "Create Secret Vault" : isRecovery ? "Recover Secret Vault" : "Secret Vault";
+  const description = isSetup
+    ? "Create a master password. It never leaves this browser."
+    : isRecovery
+      ? "Use your recovery key and the code from your email."
+      : "Unlock your encrypted notes. The key stays in this tab.";
 
   return (
     <>
@@ -156,73 +136,153 @@ export default function VaultLock({ onUnlock, hasVaultPassword, onPasswordSet }:
         <Card className="glass-panel w-full max-w-md border border-white/10 rounded-2xl p-6 bg-black/40">
           <CardHeader className="flex flex-col gap-2 items-center text-center pb-2">
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500/20 to-purple-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-2 shadow-lg shadow-amber-500/5">
-              <Lock size={32} />
+              {isRecovery ? <KeyRound size={32} /> : <Lock size={32} />}
             </div>
-            <h2 className="text-xl font-bold text-white">
-              {isSetupMode ? "Create Secret Vault" : "Secret Vault"}
-            </h2>
-            <p className="text-sm text-white/50">
-              {isSetupMode
-                ? "Create a master password to encrypt and secure your notes."
-                : "Verify your master password to access encrypted notes."}
-            </p>
+            <h2 className="text-xl font-bold text-white">{title}</h2>
+            <p className="text-sm text-white/50">{description}</p>
           </CardHeader>
 
           <CardBody className="py-4">
-            <form onSubmit={isSetupMode ? handleSetup : handleVerify} className="space-y-4">
-              <div className="space-y-2">
+            {isRecovery ? (
+              <form onSubmit={handleRecover} className="space-y-4">
+                <Input
+                  type="text"
+                  label="Recovery key"
+                  placeholder="Paste the key you saved"
+                  variant="flat"
+                  value={recoveryKey}
+                  onChange={(event) => setRecoveryKey(event.target.value)}
+                  classNames={{
+                    inputWrapper: "glass-input text-white",
+                    input: "text-white placeholder:text-white/20",
+                    label: "text-white/50",
+                  }}
+                />
                 <Input
                   type="password"
-                  label="Master Password"
-                  placeholder="••••••••"
+                  label="New master password"
+                  placeholder="At least 12 characters"
                   variant="flat"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(event) => setPassword(event.target.value)}
                   classNames={{
                     inputWrapper: "glass-input text-white",
                     input: "text-white placeholder:text-white/20",
                     label: "text-white/50",
                   }}
                 />
-                {isSetupMode && <PasswordStrengthBar password={password} />}
-              </div>
-              {isSetupMode && (
                 <Input
                   type="password"
-                  label="Confirm Master Password"
-                  placeholder="••••••••"
+                  label="Confirm new password"
+                  placeholder="Repeat the new password"
                   variant="flat"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
                   classNames={{
                     inputWrapper: "glass-input text-white",
                     input: "text-white placeholder:text-white/20",
                     label: "text-white/50",
                   }}
                 />
-              )}
-              <button
-                type="submit"
-                disabled={loading}
-                className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-black/30 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 hover:shadow-black/40 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {loading ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
-                {isSetupMode ? "Create Vault" : "Unlock Vault"}
-              </button>
-            </form>
-
-            {!isSetupMode && (
-              <div className="mt-6 flex flex-col items-center border-t border-white/5 pt-4">
+                {codeSent ? (
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    label="Email code"
+                    placeholder="6 digits"
+                    variant="flat"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                    classNames={{
+                      inputWrapper: "glass-input text-white",
+                      input: "text-white placeholder:text-white/20",
+                      label: "text-white/50",
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSendCode}
+                    disabled={loading}
+                    className="w-full h-10 rounded-xl bg-white/5 border border-white/10 text-white/70 text-sm font-semibold hover:bg-white/10 transition-colors disabled:opacity-50"
+                  >
+                    Send recovery code to my email
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-black/30 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 disabled:opacity-50"
+                >
+                  {loading ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
+                  Recover vault
+                </button>
                 <button
                   type="button"
-                  onClick={handleResetRequest}
-                  disabled={loading}
-                  className="text-xs text-white/50 hover:text-white/80 font-semibold underline underline-offset-4 flex items-center gap-1.5 transition-colors disabled:opacity-40"
+                  onClick={() => { setMode("unlock"); setLocalError(null); }}
+                  className="w-full flex items-center justify-center gap-1.5 text-xs text-white/50 hover:text-white/80 transition-colors"
                 >
-                  <KeyRound size={12} />
-                  <span>Forgot password? Send reset code to my email</span>
+                  <ArrowLeft size={12} /> Back to unlock
                 </button>
-              </div>
+              </form>
+            ) : (
+              <form onSubmit={isSetup ? handleSetup : handleUnlock} className="space-y-4">
+                <Input
+                  type="password"
+                  label="Master password"
+                  placeholder={isSetup ? "At least 12 characters" : "Your master password"}
+                  variant="flat"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  classNames={{
+                    inputWrapper: "glass-input text-white",
+                    input: "text-white placeholder:text-white/20",
+                    label: "text-white/50",
+                  }}
+                />
+                {isSetup && (
+                  <Input
+                    type="password"
+                    label="Confirm master password"
+                    placeholder="Repeat the password"
+                    variant="flat"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    classNames={{
+                      inputWrapper: "glass-input text-white",
+                      input: "text-white placeholder:text-white/20",
+                      label: "text-white/50",
+                    }}
+                  />
+                )}
+                <button
+                  type="submit"
+                  disabled={loading || state === "unlocking"}
+                  className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-black/30 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 disabled:opacity-50"
+                >
+                  {loading || state === "unlocking" ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <ArrowRight size={16} />
+                  )}
+                  {isSetup ? "Create vault" : state === "unlocking" ? "Deriving key..." : "Unlock vault"}
+                </button>
+                {!isSetup && (
+                  <button
+                    type="button"
+                    onClick={() => { setMode("recovery"); setLocalError(null); }}
+                    className="w-full flex items-center justify-center gap-1.5 text-xs text-white/50 hover:text-white/80 transition-colors"
+                  >
+                    <KeyRound size={12} /> Forgot password? Use your recovery key
+                  </button>
+                )}
+              </form>
+            )}
+
+            {(localError || error) && (
+              <p className="mt-4 text-xs text-red-400 text-center" role="alert">
+                {localError || error}
+              </p>
             )}
           </CardBody>
         </Card>

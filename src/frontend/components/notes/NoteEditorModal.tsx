@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
+import { useSession } from "next-auth/react";
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Input, Textarea } from "@nextui-org/react";
 import { Pin, Lock, Unlock, Loader2, Save, Eye, EyeOff, Palette, Download, Tag, X, FileText, ChevronDown } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -75,28 +76,32 @@ const TEMPLATES: { label: string; icon: string; title: string; content: string }
 
 const DRAFT_KEY = "note-editor-draft";
 
-function saveDraft(title: string, content: string, tags: string) {
+function draftKey(userId?: string) {
+  return `${DRAFT_KEY}:${userId ?? "anon"}`;
+}
+
+function saveDraft(key: string, title: string, content: string, tags: string) {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ title, content, tags, savedAt: Date.now() }));
+    localStorage.setItem(key, JSON.stringify({ title, content, tags, savedAt: Date.now() }));
   } catch { /* localStorage unavailable */ }
 }
 
-function loadDraft(): { title: string; content: string; tags: string } | null {
+function loadDraft(key: string): { title: string; content: string; tags: string } | null {
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const d = JSON.parse(raw);
     // Discard drafts older than 7 days
     if (Date.now() - d.savedAt > 7 * 24 * 60 * 60 * 1000) {
-      localStorage.removeItem(DRAFT_KEY);
+      localStorage.removeItem(key);
       return null;
     }
     return { title: d.title || "", content: d.content || "", tags: d.tags || "" };
   } catch { return null; }
 }
 
-function clearDraft() {
-  try { localStorage.removeItem(DRAFT_KEY); } catch { /* noop */ }
+function clearDraft(key: string) {
+  try { localStorage.removeItem(key); } catch { /* noop */ }
 }
 
 export default function NoteEditorModal({
@@ -124,6 +129,13 @@ export default function NoteEditorModal({
   // Autosave only runs after a real edit, never on open (see triggerAutoSave).
   const [dirty, setDirty] = useState(false);
   const isNewNote = !note;
+  const { data: session } = useSession();
+  const userId = (session?.user as { id?: string } | undefined)?.id;
+  const currentDraftKey = draftKey(userId);
+
+  useEffect(() => {
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* noop */ }
+  }, []);
 
   // Load note or draft on open
   useEffect(() => {
@@ -136,18 +148,24 @@ export default function NoteEditorModal({
         setColor(note.color ?? null);
         setTags(note.tags ? note.tags.split(",").filter(Boolean) : []);
       } else {
-        // New note — try to restore draft
-        const draft = loadDraft();
-        if (draft && (draft.title || draft.content)) {
-          setTitle(draft.title);
-          setContent(draft.content);
-          setTags(draft.tags ? draft.tags.split(",").filter(Boolean) : []);
-          setAutoSaveStatus("draft");
-          setTimeout(() => setAutoSaveStatus("idle"), 2500);
-        } else {
+        // New note — restore the per-user draft only when the note is not locked.
+        if (defaultLocked || !userId) {
           setTitle("");
           setContent("");
           setTags([]);
+        } else {
+          const draft = loadDraft(currentDraftKey);
+          if (draft && (draft.title || draft.content)) {
+            setTitle(draft.title);
+            setContent(draft.content);
+            setTags(draft.tags ? draft.tags.split(",").filter(Boolean) : []);
+            setAutoSaveStatus("draft");
+            setTimeout(() => setAutoSaveStatus("idle"), 2500);
+          } else {
+            setTitle("");
+            setContent("");
+            setTags([]);
+          }
         }
         setIsPinned(false);
         setIsLocked(defaultLocked);
@@ -160,7 +178,7 @@ export default function NoteEditorModal({
       setShowTemplates(false);
       setDirty(false);
     }, 0);
-  }, [note, isOpen, defaultLocked]);
+  }, [note, isOpen, defaultLocked, currentDraftKey, userId]);
 
   // Auto-save for existing notes
   const triggerAutoSave = useCallback(() => {
@@ -180,15 +198,21 @@ export default function NoteEditorModal({
     return () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current); };
   }, [triggerAutoSave, isNewNote, isOpen, dirty]);
 
-  // Draft auto-save for new notes
+  // Draft auto-save for new notes. Vault-view editors and signed-out editors
+  // never write plaintext drafts; the per-user key is cleared when locked.
   useEffect(() => {
     if (!isNewNote || !isOpen) return;
+    if (!userId) return;
+    if (defaultLocked || isLocked) {
+      clearDraft(currentDraftKey);
+      return;
+    }
     if (draftTimer.current) clearTimeout(draftTimer.current);
     draftTimer.current = setTimeout(() => {
-      if (title || content) saveDraft(title, content, tags.join(","));
+      if (title || content) saveDraft(currentDraftKey, title, content, tags.join(","));
     }, 1000);
     return () => { if (draftTimer.current) clearTimeout(draftTimer.current); };
-  }, [isNewNote, isOpen, title, content, tags]);
+  }, [isNewNote, isOpen, isLocked, defaultLocked, userId, title, content, tags, currentDraftKey]);
 
   // Ctrl+S to save
   useEffect(() => {
@@ -207,7 +231,7 @@ export default function NoteEditorModal({
   async function handleSave() {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     if (draftTimer.current) clearTimeout(draftTimer.current);
-    clearDraft();
+    clearDraft(currentDraftKey);
     await onSave(note ? note.id : null, title, content, isPinned, isLocked, color, tags.join(","));
     onClose();
   }

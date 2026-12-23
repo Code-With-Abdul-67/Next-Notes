@@ -2,64 +2,53 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/backend/lib/auth";
 import { prisma } from "@/backend/lib/prisma";
-import bcrypt from "bcryptjs";
-import { timingSafeEqual } from "crypto";
+import { consumeOtp } from "@/backend/lib/otp";
+import {
+  DELETE_CONFIRM,
+  noStore,
+  vaultError,
+} from "@/backend/lib/vault";
 
+/** POST /api/vault/reset-confirm: delete the vault after a vault_reset OTP. */
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session || !session.user || !session.user.email) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return noStore(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   }
 
+  const userId = (session.user as { id: string }).id;
   const email = session.user.email;
-  const userId = (session.user as { id: string }).id as string;
 
   try {
-    const body = await request.json();
-    const { code, newPassword } = body;
-
-    if (!code || typeof code !== "string" || !newPassword || typeof newPassword !== "string") {
-      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+    const body = await request.json().catch(() => null);
+    const data = body as Record<string, unknown> | null;
+    if (!data || data.confirm !== DELETE_CONFIRM) {
+      return noStore(
+        NextResponse.json({ error: "Type DELETE_VAULT to confirm." }, { status: 400 })
+      );
     }
-    if (newPassword.length < 4) {
-      return NextResponse.json({ error: "Password must be at least 4 characters." }, { status: 400 });
-    }
-
-    const verificationRecord = await prisma.verificationCode.findUnique({ where: { email } });
-
-    if (!verificationRecord) {
-      return NextResponse.json({ error: "No verification code requested." }, { status: 400 });
+    if (typeof data.code !== "string" || !/^\d{6}$/.test(data.code)) {
+      return noStore(
+        NextResponse.json({ error: "A 6-digit code is required." }, { status: 400 })
+      );
     }
 
-    // Check expiry BEFORE comparing the code to avoid leaking whether the code is correct
-    if (new Date() > verificationRecord.expiresAt) {
-      await prisma.verificationCode.delete({ where: { email } }).catch(() => {});
-      return NextResponse.json({ error: "Verification code has expired. Please request a new one." }, { status: 400 });
+    const ok = await consumeOtp(email, "vault_reset", data.code as string);
+    if (!ok) {
+      return noStore(NextResponse.json({ error: "Invalid or expired code." }, { status: 403 }));
     }
 
-    // Constant-time comparison to prevent timing attacks.
-    // Both codes are 6-digit strings; pad to a fixed 64-byte hex representation so
-    // timingSafeEqual never throws due to mismatched buffer lengths.
-    const normalize = (s: string) => Buffer.from(s.slice(0, 64).padEnd(64, "\0"), "utf8");
-    const storedBuf = normalize(verificationRecord.code);
-    const inputBuf  = normalize(code);
-    const codeMatch = timingSafeEqual(storedBuf, inputBuf);
+    await prisma.$transaction(async (tx) => {
+      await tx.vault.deleteMany({ where: { userId } });
+      await tx.note.deleteMany({ where: { userId, isLocked: true } });
+      await tx.user.update({
+        where: { id: userId },
+        data: { vaultPassword: null },
+      });
+    });
 
-    if (!codeMatch) {
-      return NextResponse.json({ error: "Incorrect verification code." }, { status: 400 });
-    }
-
-    const hashedPassword = await bcrypt.hash(newPassword, 12);
-
-    await prisma.$transaction([
-      prisma.note.deleteMany({ where: { userId, isLocked: true } }),
-      prisma.user.update({ where: { id: userId }, data: { vaultPassword: hashedPassword } }),
-      prisma.verificationCode.delete({ where: { email } }),
-    ]);
-
-    return NextResponse.json({ success: true, message: "Vault password reset successfully" });
+    return noStore(NextResponse.json({ ok: true }));
   } catch (error) {
-    console.error("Vault reset confirmation error:", error);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    return vaultError(error);
   }
 }

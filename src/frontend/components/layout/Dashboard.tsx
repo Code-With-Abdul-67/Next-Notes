@@ -6,7 +6,7 @@ import { useIsMac } from "@/frontend/lib/useIsMac";
 
 import { Input } from "@nextui-org/react";
 import CustomSpinner from "@/frontend/components/ui/CustomSpinner";
-import { Search, FileText, Trash2, Lock, Trash, Plus, LockKeyhole, ArrowUpDown, Tag, X, CheckSquare, Bot } from "lucide-react";
+import { Search, FileText, Trash2, Lock, Trash, Plus, LockKeyhole, KeyRound, ArrowUpDown, Tag, X, CheckSquare, Bot } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import Sidebar from "@/frontend/components/layout/Sidebar";
 import NoteCard from "@/frontend/components/notes/NoteCard";
@@ -25,7 +25,11 @@ import SettingsModal from "@/frontend/components/ui/SettingsModal";
 import DeleteAccountModal from "@/frontend/components/ui/DeleteAccountModal";
 import TodoList from "@/frontend/components/todos/TodoList";
 import NoraSection from "@/frontend/components/nora/NoraSection";
-import { encryptNote, decryptNote } from "@/frontend/lib/crypto";
+import { useVault } from "@/frontend/lib/vault/useVault";
+import { decryptNoteV2, encryptNoteV2 } from "@/frontend/lib/vault/note";
+import RecoveryKeyModal from "@/frontend/components/vault/RecoveryKeyModal";
+import ChangeVaultPasswordModal from "@/frontend/components/vault/ChangeVaultPasswordModal";
+import VaultDeleteModal from "@/frontend/components/vault/VaultDeleteModal";
 
 type SortOption = "updated" | "created" | "title";
 
@@ -76,16 +80,23 @@ export default function Dashboard() {
 
 
   // Vault
-  const [vaultUnlocked, setVaultUnlocked] = useState(false);
-  const [hasVaultPassword, setHasVaultPassword] = useState(false);
-  const [vaultChecked, setVaultChecked] = useState(false);
-  const vaultPasswordRef = useRef<string | null>(null);
+  const {
+    state: vaultState,
+    metadata: vaultMetadata,
+    dek,
+    previousWrapWarning,
+    lock,
+    revokePreviousWrap,
+    refresh: refreshVault,
+  } = useVault();
+  const vaultUnlocked = vaultState === "unlocked";
+  const hasVaultPassword = vaultMetadata !== null;
+  const vaultChecked = vaultState !== "loading";
   const [vaultUnlockModalOpen, setVaultUnlockModalOpen] = useState(false);
-  const pendingVaultLockRef = useRef<{ id: string; title: string; content: string } | null>(null);
-
-  const setVaultPasswordSync = (pwd: string | null) => {
-    vaultPasswordRef.current = pwd;
-  };
+  const pendingVaultLockRef = useRef<{ id: string; title: string; content: string; tags: string } | null>(null);
+  const [recoveryKeyToShow, setRecoveryKeyToShow] = useState<string | null>(null);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [deleteVaultOpen, setDeleteVaultOpen] = useState(false);
 
   const { toasts, addToast, removeToast } = useToast();
 
@@ -139,30 +150,14 @@ export default function Dashboard() {
   const userId = (session?.user as { id?: string })?.id as string | undefined;
 
   useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    const checkVault = async () => {
-      try {
-        const res = await fetch("/api/vault/status");
-        if (res.status === 401) return;
-        if (!res.ok) {
-          if (!cancelled) { setHasVaultPassword(false); setVaultChecked(true); }
-          return;
-        }
-        const data = await res.json();
-        if (!cancelled) {
-          setHasVaultPassword(data.hasVaultPassword === true);
-          setVaultChecked(true);
-        }
-      } catch {
-        if (!cancelled) { setHasVaultPassword(false); setVaultChecked(true); }
-      }
-    };
-    checkVault();
-    return () => { cancelled = true; };
-  }, [userId]);
+    try {
+      localStorage.removeItem("note-editor-draft");
+      localStorage.removeItem("note-editor-draft:anon");
+    } catch { /* noop */ }
+  }, []);
 
   const fetchNotes = useCallback(async (silent = false) => {
+    if (currentView === "vault" && !vaultUnlocked) return;
     if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -180,13 +175,18 @@ export default function Dashboard() {
       }
       const data: Note[] = await res.json();
 
-      if (currentView === "vault" && vaultPasswordRef.current) {
+      if (currentView === "vault" && dek && userId) {
         const decrypted = await Promise.all(
           data.map(async (note) => {
             if (note.isLocked && note.encryptedData) {
               try {
-                const { title, content } = await decryptNote(note.encryptedData, vaultPasswordRef.current!);
-                return { ...note, title, content };
+                const { title, content, tags } = await decryptNoteV2(
+                  dek,
+                  userId,
+                  note.id,
+                  note.encryptedData
+                );
+                return { ...note, title, content, tags };
               } catch {
                 return { ...note, title: "⚠️ Decryption failed", content: "" };
               }
@@ -204,7 +204,7 @@ export default function Dashboard() {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentView, debouncedQuery, activeTag]);
+  }, [currentView, debouncedQuery, activeTag, dek, userId, vaultUnlocked]);
 
   // Fetch deleted todos when entering bin view
   useEffect(() => {
@@ -247,22 +247,25 @@ export default function Dashboard() {
   ) => {
     setIsSaving(true);
     try {
-      const pwd = vaultPasswordRef.current;
+      const noteId = id ?? crypto.randomUUID();
       let encryptedData: string | null = null;
       let storedTitle = title;
       let storedContent = content;
+      let storedTags = tags;
 
-      if (isLocked && pwd) {
-        encryptedData = await encryptNote(title, content, pwd);
+      if (isLocked) {
+        if (!dek || !userId) {
+          addToast("error", "Vault is locked. Cannot save encrypted note.");
+          setIsSaving(false);
+          return;
+        }
+        encryptedData = await encryptNoteV2(dek, userId, noteId, { title, content, tags });
         storedTitle = "";
         storedContent = "";
-      } else if (isLocked && !pwd) {
-        addToast("error", "Vault is locked. Cannot save encrypted note.");
-        setIsSaving(false);
-        return;
+        storedTags = "";
       }
 
-      const payload = { title: storedTitle, content: storedContent, encryptedData, isPinned, isLocked, color, tags };
+      const payload = { id: noteId, title: storedTitle, content: storedContent, encryptedData, isPinned, isLocked, color, tags: storedTags };
       const res = await fetch(id ? `/api/notes/${id}` : "/api/notes", {
         method: id ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -281,12 +284,12 @@ export default function Dashboard() {
             n.id === id
               ? {
                   ...n,
-                  title: saved.title ?? storedTitle,
-                  content: saved.content ?? storedContent,
+                  title: isLocked ? title : (saved.title ?? storedTitle),
+                  content: isLocked ? content : (saved.content ?? storedContent),
                   isPinned: saved.isPinned ?? isPinned,
                   isLocked: saved.isLocked ?? isLocked,
                   color: saved.color ?? color,
-                  tags: saved.tags ?? tags,
+                  tags: isLocked ? tags : (saved.tags ?? tags),
                   updatedAt: saved.updatedAt ?? n.updatedAt,
                 }
               : n
@@ -320,49 +323,48 @@ export default function Dashboard() {
   const executeLockToggle = async (id: string, currentVal: boolean) => {
     try {
       const movingToVault = !currentVal;
-      const pwd = vaultPasswordRef.current;
+      const note = notes.find((n) => n.id === id);
 
-      if (movingToVault && pwd) {
-        const note = notes.find((n) => n.id === id);
-        if (note) {
-          const encryptedData = await encryptNote(note.title, note.content, pwd);
-          const res = await fetch(`/api/notes/${id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ title: "", content: "", encryptedData, isLocked: true }),
-          });
-          if (!res.ok) { addToast("error", "Failed to move note to vault"); return; }
-          fetchNotes();
-          return;
-        }
+      if (movingToVault) {
+        if (!dek || !userId) { addToast("error", "Vault is locked"); return; }
+        if (!note) return;
+        const encryptedData = await encryptNoteV2(dek, userId, note.id, {
+          title: note.title,
+          content: note.content,
+          tags: note.tags ?? "",
+        });
+        const res = await fetch(`/api/notes/${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: "",
+            content: "",
+            tags: "",
+            encryptedData,
+            isLocked: true,
+          }),
+        });
+        if (!res.ok) { addToast("error", "Failed to move note to vault"); return; }
+        fetchNotes();
+        return;
       }
 
-      if (!movingToVault) {
-        const note = notes.find((n) => n.id === id);
-        if (note && pwd && note.encryptedData) {
-          try {
-            const { title, content } = await decryptNote(note.encryptedData, pwd);
-            const res = await fetch(`/api/notes/${id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ title, content, encryptedData: null, isLocked: false }),
-            });
-            if (!res.ok) { addToast("error", "Failed to remove note from vault"); return; }
-            fetchNotes();
-            return;
-          } catch {
-            addToast("error", "Failed to decrypt note");
-            return;
-          }
-        }
+      if (!note || !note.encryptedData || !dek || !userId) {
+        addToast("error", "Vault is locked");
+        return;
       }
-
-      if (movingToVault) { addToast("error", "Vault is locked"); return; }
-      await fetch(`/api/notes/${id}`, {
+      const { title, content, tags } = await decryptNoteV2(
+        dek,
+        userId,
+        note.id,
+        note.encryptedData
+      );
+      const res = await fetch(`/api/notes/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isLocked: false }),
+        body: JSON.stringify({ title, content, tags, encryptedData: null, isLocked: false }),
       });
+      if (!res.ok) { addToast("error", "Failed to remove note from vault"); return; }
       fetchNotes();
     } catch {
       addToast("error", "Failed to update note");
@@ -372,9 +374,9 @@ export default function Dashboard() {
   const handleLockToggle = (id: string, currentVal: boolean) => {
     if (!currentVal) {
       if (!hasVaultPassword) { handleViewChange("vault"); return; }
-      if (!vaultPasswordRef.current) {
+      if (!vaultUnlocked) {
         const note = notes.find((n) => n.id === id);
-        if (note) pendingVaultLockRef.current = { id: note.id, title: note.title, content: note.content };
+        if (note) pendingVaultLockRef.current = { id: note.id, title: note.title, content: note.content, tags: note.tags ?? "" };
         setVaultUnlockModalOpen(true);
         return;
       }
@@ -391,23 +393,11 @@ export default function Dashboard() {
       const isVaultNote = note?.isLocked ?? false;
 
       if (movingToBin && isVaultNote) {
-        const pwd = vaultPasswordRef.current;
-        if (pwd && note?.encryptedData) {
-          try {
-            const { title, content } = await decryptNote(note.encryptedData, pwd);
-            await fetch(`/api/notes/${id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ title, content, encryptedData: null, isLocked: false, isDeleted: true }),
-            });
-            fetchNotes();
-            return;
-          } catch { /* fall through */ }
-        }
+        // Keep the ciphertext intact; the bin shows an encrypted placeholder.
         await fetch(`/api/notes/${id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isLocked: false, isDeleted: true }),
+          body: JSON.stringify({ isDeleted: true }),
         });
       } else {
         await fetch(`/api/notes/${id}`, {
@@ -454,15 +444,25 @@ export default function Dashboard() {
     }
   };
 
-  const handleDeleteVault = () => setConfirmAction({ type: "deleteVault", id: "" });
+  const handleDeleteVault = () => setDeleteVaultOpen(true);
   const handleDeleteAccount = () => setDeleteAccountModalOpen(true);
   const handleEmptyBin = () => setConfirmAction({ type: "emptyBin", id: "" });
 
-  const handleLockVault = () => {
-    setVaultUnlocked(false);
-    setVaultPasswordSync(null);
+  const lockVault = useCallback(() => {
+    lock();
+    setNotes([]);
+    setEditingNote(null);
+    setEditorOpen(false);
+    setVaultSearchQuery("");
+    try {
+      localStorage.removeItem("note-editor-draft");
+      localStorage.removeItem("note-editor-draft:anon");
+      if (userId) localStorage.removeItem(`note-editor-draft:${userId}`);
+    } catch { /* noop */ }
     if (currentView === "vault") setCurrentView("all");
-  };
+  }, [lock, currentView, userId]);
+
+  const handleLockVault = () => lockVault();
 
   // Export note from card (quick export as .md)
   const handleCardExport = (id: string, format: "md" | "txt") => {
@@ -490,12 +490,10 @@ export default function Dashboard() {
     if (!vaultUnlocked) return;
     if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
     inactivityTimerRef.current = setTimeout(() => {
-      setVaultUnlocked(false);
-      setVaultPasswordSync(null);
-      if (currentView === "vault") setCurrentView("all");
+      lockVault();
       addToast("vault", "Vault locked due to inactivity");
     }, INACTIVITY_MS);
-  }, [vaultUnlocked, currentView, addToast, INACTIVITY_MS]);
+  }, [vaultUnlocked, lockVault, addToast, INACTIVITY_MS]);
 
   useEffect(() => {
     if (!vaultUnlocked) return;
@@ -609,6 +607,13 @@ export default function Dashboard() {
                 </span>
               )}
               {currentView === "vault" && vaultUnlocked && (
+                <button onClick={() => setChangePasswordOpen(true)}
+                  className="group relative overflow-hidden ml-2 flex items-center gap-1.5 px-3 h-7 rounded-lg text-xs font-semibold text-white/60 bg-white/5 border border-white/10 transition-all duration-200 hover:bg-white/10 hover:text-white/80">
+                  <KeyRound size={13} className="relative z-10" />
+                  <span className="relative z-10">Change Password</span>
+                </button>
+              )}
+              {currentView === "vault" && vaultUnlocked && (
                 <button onClick={() => setLockVaultConfirm(true)}
                   className="group relative overflow-hidden ml-2 flex items-center gap-1.5 px-3 h-7 rounded-lg text-xs font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/20 transition-all duration-200 hover:bg-amber-500/20 hover:border-amber-500/40">
                   <div className="absolute inset-0 pointer-events-none z-0">
@@ -720,6 +725,33 @@ export default function Dashboard() {
             </div>
           </div>
 
+          {previousWrapWarning && currentView === "vault" && (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+              <span>This vault was unlocked with the previous key. Change your password to restore the current key.</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  onClick={async () => {
+                    try {
+                      await revokePreviousWrap();
+                      addToast("vault", "The old password has been revoked.");
+                    } catch (err) {
+                      addToast(
+                        "error",
+                        err instanceof Error ? err.message : "Could not revoke the old password."
+                      );
+                    }
+                  }}
+                  className="font-semibold underline underline-offset-2"
+                >
+                  Revoke old password
+                </button>
+                <button onClick={() => setChangePasswordOpen(true)} className="font-semibold underline underline-offset-2">
+                  Change password
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Tag filter bar — shown when tags exist in current view */}
           {currentView !== "bin" && currentView !== "nora" && allTags.length > 0 && (
             <div className="flex items-center gap-2 mt-3 overflow-x-auto pb-1 scrollbar-hide">
@@ -750,11 +782,7 @@ export default function Dashboard() {
               ) : currentView === "todos" ? (
                 <TodoList onNotify={(msg, type) => addToast(type === "error" ? "bin" : "success", msg)} />
               ) : currentView === "vault" && !vaultUnlocked && vaultChecked ? (
-                <VaultLock
-                  onUnlock={(pwd) => { setVaultPasswordSync(pwd); setVaultUnlocked(true); }}
-                  hasVaultPassword={hasVaultPassword}
-                  onPasswordSet={(pwd) => { setHasVaultPassword(true); setVaultPasswordSync(pwd); setVaultUnlocked(true); }}
-                />
+                <VaultLock onRecoveryKey={setRecoveryKeyToShow} />
               ) : currentView === "vault" && !vaultUnlocked && !vaultChecked ? (
                 <div className="flex items-center justify-center h-64"><CustomSpinner size={48} /></div>
               ) : loading ? (
@@ -901,23 +929,60 @@ export default function Dashboard() {
       <VaultUnlockModal
         isOpen={vaultUnlockModalOpen}
         onClose={() => { setVaultUnlockModalOpen(false); pendingVaultLockRef.current = null; }}
-        onUnlock={async (pwd) => {
-          setVaultPasswordSync(pwd);
+        onUnlocked={async (unlockedDek) => {
           setVaultUnlockModalOpen(false);
           const pending = pendingVaultLockRef.current;
           pendingVaultLockRef.current = null;
-          if (pending) {
+          if (pending && userId) {
             try {
-              const encryptedData = await encryptNote(pending.title, pending.content, pwd);
+              const encryptedData = await encryptNoteV2(unlockedDek, userId, pending.id, {
+                title: pending.title,
+                content: pending.content,
+                tags: pending.tags,
+              });
               const res = await fetch(`/api/notes/${pending.id}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ title: "", content: "", encryptedData, isLocked: true }),
+                body: JSON.stringify({ title: "", content: "", tags: "", encryptedData, isLocked: true }),
               });
               if (res.ok) { addToast("vault", "Note moved to Secret Vault"); fetchNotes(); }
               else addToast("error", "Failed to move note to vault");
             } catch { addToast("error", "Failed to encrypt note"); }
           }
+        }}
+      />
+
+      <RecoveryKeyModal
+        isOpen={recoveryKeyToShow !== null}
+        recoveryKey={recoveryKeyToShow}
+        onDone={() => setRecoveryKeyToShow(null)}
+      />
+
+      <ChangeVaultPasswordModal
+        isOpen={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+        onChanged={(notificationSent) =>
+          addToast(
+            "vault",
+            notificationSent
+              ? "Vault password changed. The old password works for 7 days."
+              : "Password changed, but the security email could not be sent."
+          )
+        }
+      />
+
+      <VaultDeleteModal
+        key={deleteVaultOpen ? "open" : "closed"}
+        isOpen={deleteVaultOpen}
+        onClose={() => setDeleteVaultOpen(false)}
+        onDeleted={() => {
+          setDeleteVaultOpen(false);
+          setNotes([]);
+          setEditingNote(null);
+          setEditorOpen(false);
+          if (currentView === "vault") setCurrentView("all");
+          void refreshVault();
+          addToast("deleted", "Vault deleted");
         }}
       />
 
@@ -934,11 +999,7 @@ export default function Dashboard() {
             else if (type === "delete")   { addToast("deleted", "Note permanently deleted"); executeDeletePermanent(id); }
             else if (type === "emptyBin") { addToast("deleted", "Recycle Bin emptied"); executeEmptyBin(); }
             else if (type === "deleteVault") {
-              fetch("/api/vault/delete-confirm", { method: "DELETE" })
-                .then((res) => {
-                  if (res.ok) { setHasVaultPassword(false); setVaultUnlocked(false); setVaultPasswordSync(null); if (currentView === "vault") setCurrentView("all"); fetchNotes(); }
-                  else addToast("error", "Failed to delete vault");
-                }).catch(() => addToast("error", "Failed to delete vault"));
+              setDeleteVaultOpen(true);
             }
             setConfirmAction(null);
           }}
@@ -1004,7 +1065,7 @@ export default function Dashboard() {
         onClose={() => setIsSettingsOpen(false)}
         user={{ name: userName || session?.user?.name, email: session?.user?.email }}
         hasVaultPassword={hasVaultPassword}
-        onDeleteVault={() => setConfirmAction({ type: "deleteVault", id: "" })}
+        onDeleteVault={handleDeleteVault}
         onDeleteAccount={handleDeleteAccount}
         onUpdateUserName={(newName) => {
           setUserName(newName);

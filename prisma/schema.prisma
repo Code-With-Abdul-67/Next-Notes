@@ -40,12 +40,14 @@ model User {
   email         String?   @unique
   emailVerified DateTime?
   image         String?
-  vaultPassword String?   // Hashed master password
+  vaultPassword String?   // Hashed master password, removed after the legacy wipe
   themeConfig   String?   @db.Text // JSON string for Discord Nitro-style custom theme settings
   accounts      Account[]
   sessions      Session[]
   notes         Note[]
+  folders       Folder[]
   todos         Todo[]
+  vault         Vault?
 }
 
 model Note {
@@ -58,10 +60,30 @@ model Note {
   isPinned      Boolean  @default(false)
   isLocked      Boolean  @default(false)
   isDeleted     Boolean  @default(false)
+  isArchived    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  userId        String
+  folderId      String?
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder        Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([userId, folderId, isArchived])
+}
+
+model Folder {
+  id            String   @id
+  name          String   @db.Text // Plaintext name for non-vault folders; empty for vault folders
+  encryptedName String?  @db.Text // v2 ciphertext for vault folders; null for plaintext folders
+  color         String?
+  isArchived    Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   userId        String
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notes         Note[]
+
+  @@index([userId, isArchived])
 }
 
 model Todo {
@@ -84,7 +106,35 @@ model VerificationCode {
   id        String   @id @default(cuid())
   email     String   @unique
   code      String
+  attempts  Int      @default(0)
   expiresAt DateTime
   createdAt DateTime @default(now())
 }
 
+model Vault {
+  id                    String    @id @default(cuid())
+  userId                String    @unique
+  version               Int       @default(2)
+  kdfAlgo               String    @default("PBKDF2-SHA512")
+  kdfIterations         Int
+  salt                  String    @db.Text
+  wrappedDek            String    @db.Text
+  wrappedDekIv          String
+  verifierCipher        String    @db.Text
+  authPublicKey         String?   @db.Text
+  authPrivateKeyWrapped String?   @db.Text
+  authPrivateKeyIv      String?
+  recoveryWrappedDek    String?   @db.Text
+  recoveryIv            String?
+  previousWrappedDek    String?   @db.Text
+  previousWrappedDekIv  String?
+  wrapChangedAt         DateTime?
+  challengeNonce        String?   @db.Text
+  challengeExpiresAt    DateTime?
+  challengeWindowStart  DateTime?
+  challengeCount        Int       @default(0)
+  status                String    @default("active")
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
