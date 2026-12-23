@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { signOut } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Modal, ModalContent, ModalHeader, ModalBody } from "@nextui-org/react";
 import { Trash2, ShieldAlert, HeartCrack, Loader2, Mail } from "lucide-react";
 import HoldToDelete from "@/frontend/components/ui/HoldToDelete";
+import CodeSlots from "@/frontend/components/reactbits/CodeSlots/CodeSlots";
+import type { CodeSlotsStatus } from "@/frontend/components/reactbits/CodeSlots/CodeSlots";
+import { useThemeTokens } from "@/frontend/lib/useThemeTokens";
 
 interface DeleteAccountModalProps {
   isOpen: boolean;
@@ -23,20 +26,22 @@ export default function DeleteAccountModal({
   userEmail,
 }: DeleteAccountModalProps) {
   const [step, setStep] = useState<Step>("otp");
-  const [code, setCode] = useState(["", "", "", "", "", ""]);
   const [timeLeft, setTimeLeft] = useState(OTP_TIMEOUT);
   const [isExpired, setIsExpired] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState("");
   const [codeSent, setCodeSent] = useState(false);
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [otpStatus, setOtpStatus] = useState<CodeSlotsStatus>("idle");
+  const [otpValue, setOtpValue] = useState("");
+  const tokens = useThemeTokens();
 
   // Reset everything when modal opens
   useEffect(() => {
     if (isOpen) {
       setStep("otp");
-      setCode(["", "", "", "", "", ""]);
+      setOtpValue("");
+      setOtpStatus("idle");
       setTimeLeft(OTP_TIMEOUT);
       setIsExpired(false);
       setError("");
@@ -54,11 +59,6 @@ export default function DeleteAccountModal({
     return () => clearTimeout(t);
   }, [codeSent, isExpired, timeLeft]);
 
-  // Auto-focus first input after code sent
-  useEffect(() => {
-    if (codeSent) setTimeout(() => inputRefs.current[0]?.focus(), 80);
-  }, [codeSent]);
-
   const sendCode = async () => {
     setIsSending(true);
     setError("");
@@ -69,7 +69,8 @@ export default function DeleteAccountModal({
       setCodeSent(true);
       setTimeLeft(OTP_TIMEOUT);
       setIsExpired(false);
-      setCode(["", "", "", "", "", ""]);
+      setOtpValue("");
+      setOtpStatus("idle");
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -77,32 +78,12 @@ export default function DeleteAccountModal({
     }
   };
 
-  const handleCodeChange = (index: number, value: string) => {
-    if (!/^\d*$/.test(value)) return;
-    const next = [...code];
-    next[index] = value.slice(-1);
-    setCode(next);
-    setError("");
-    if (value && index < 5) inputRefs.current[index + 1]?.focus();
-  };
-
-  const handleCodeKeyDown = (index: number, e: React.KeyboardEvent) => {
-    if (e.key === "Backspace" && !code[index] && index > 0)
-      inputRefs.current[index - 1]?.focus();
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    const next = [...code];
-    for (let i = 0; i < pasted.length; i++) next[i] = pasted[i];
-    setCode(next);
-    if (pasted.length > 0)
-      inputRefs.current[Math.min(pasted.length, 5)]?.focus();
-  };
-
+  /**
+   * Called by the hold-to-confirm button. The code is consumed by
+   * delete-confirm itself, so a success here means the account is gone.
+   */
   const handleVerify = async () => {
-    const fullCode = code.join("");
+    const fullCode = otpValue;
     if (fullCode.length !== 6) { setError("Enter the complete 6-digit code."); return; }
     if (isExpired) { setError("Code expired. Request a new one."); return; }
     setIsVerifying(true);
@@ -114,11 +95,17 @@ export default function DeleteAccountModal({
         body: JSON.stringify({ code: fullCode }),
       });
       const data = await res.json();
-      if (!res.ok) { setError(data.error || "Verification failed."); return; }
+      if (!res.ok) {
+        setOtpStatus("error");
+        setError(data.error || "Verification failed.");
+        return;
+      }
       // Show goodbye screen then sign out
+      setOtpStatus("success");
       setStep("goodbye");
       setTimeout(() => signOut({ callbackUrl: "/" }), 4000);
     } catch {
+      setOtpStatus("error");
       setError("Network error. Please try again.");
     } finally {
       setIsVerifying(false);
@@ -225,26 +212,29 @@ export default function DeleteAccountModal({
                           </span>
                         </div>
 
-                        {/* 6-digit inputs */}
-                        <div className="flex gap-1.5" onPaste={handlePaste}>
-                          {code.map((digit, i) => (
-                            <input
-                              key={i}
-                              ref={(el) => { inputRefs.current[i] = el; }}
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={1}
-                              value={digit}
-                              onChange={(e) => handleCodeChange(i, e.target.value)}
-                              onKeyDown={(e) => handleCodeKeyDown(i, e)}
-                              disabled={isExpired || isVerifying}
-                              className={`w-9 h-11 text-center text-lg font-bold rounded-lg border-2 bg-white/[0.04] outline-none transition-all
-                                ${digit ? "border-red-500/60 text-white shadow-[0_0_10px_rgba(239,68,68,0.2)]" : "border-white/10 text-white/30"}
-                                focus:border-red-500/70 focus:shadow-[0_0_10px_rgba(239,68,68,0.25)]
-                                disabled:opacity-40`}
-                            />
-                          ))}
-                        </div>
+                        {/* 6-digit code */}
+                        <CodeSlots
+                          length={6}
+                          autoFocus
+                          status={isExpired ? "error" : otpStatus}
+                          disabled={isExpired || isVerifying}
+                          onChange={(value) => {
+                            setOtpValue(value);
+                            // Only a real keystroke clears the error — the reject's own
+                            // clear must not wipe the message it just showed.
+                            if (value) setError("");
+                            if (otpStatus !== "idle") setOtpStatus("idle");
+                          }}
+                          accentColor="#ef4444"
+                          inkColor={tokens.ink}
+                          slotColor="#141821"
+                          digitColor="#ffffff"
+                          dangerColor="#ff8585"
+                          slotSize={36}
+                          gap={6}
+                          radius={10}
+                          ariaLabel="Account deletion code"
+                        />
                       </div>
 
                       {isExpired && (
@@ -262,7 +252,7 @@ export default function DeleteAccountModal({
                         className="w-full"
                         label={isVerifying ? "Deleting account…" : "Hold to delete account"}
                         doneLabel="Deleted"
-                        disabled={code.join("").length < 6 || isExpired || isVerifying}
+                        disabled={otpValue.length < 6 || isExpired || isVerifying}
                         onConfirm={handleVerify}
                       />
 

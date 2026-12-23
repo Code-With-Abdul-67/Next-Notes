@@ -1,10 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Input, Card, CardBody, CardHeader } from "@nextui-org/react";
 import { KeyRound, Loader2, ShieldCheck, ArrowLeft } from "lucide-react";
 
 import { useToast } from "@/frontend/components/ui/ToastProvider";
+import CodeSlots from "@/frontend/components/reactbits/CodeSlots/CodeSlots";
+import type { CodeSlotsStatus } from "@/frontend/components/reactbits/CodeSlots/CodeSlots";
+import { useThemeTokens } from "@/frontend/lib/useThemeTokens";
 
 interface VaultResetProps {
   onCancel: () => void;
@@ -12,15 +15,16 @@ interface VaultResetProps {
 }
 
 export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps) {
+  const tokens = useThemeTokens();
   const [step, setStep] = useState<"code" | "password">("code");
-  const [code, setCode] = useState(["", "", "", "", "", ""]);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [timeLeft, setTimeLeft] = useState(300);
   const [isExpired, setIsExpired] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [slotStatus, setSlotStatus] = useState<CodeSlotsStatus>("idle");
   const [verifiedCode, setVerifiedCode] = useState("");
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const { addToast } = useToast();
 
   useEffect(() => {
@@ -32,33 +36,37 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
 
   const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 
-  const handleCodeChange = (index: number, value: string) => {
-    if (!/^\d*$/.test(value)) return;
-    const newCode = [...code];
-    newCode[index] = value.slice(-1);
-    setCode(newCode);
-    if (value && index < 5) inputRefs.current[index + 1]?.focus();
-  };
-
-  const handleCodeKeyDown = (index: number, e: React.KeyboardEvent) => {
-    if (e.key === "Backspace" && !code[index] && index > 0) inputRefs.current[index - 1]?.focus();
-  };
-
-  const handleCodePaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    const newCode = [...code];
-    for (let i = 0; i < pasted.length; i++) newCode[i] = pasted[i];
-    setCode(newCode);
-    if (pasted.length > 0) inputRefs.current[Math.min(pasted.length, 5)]?.focus();
-  };
-
-  const handleVerifyCode = () => {
-    const fullCode = code.join("");
-    if (fullCode.length !== 6) { addToast("error", "Please enter the complete 6-digit code."); return; }
-    if (isExpired) { addToast("error", "The code has expired. Go back and request a new one."); return; }
-    setVerifiedCode(fullCode);
-    setStep("password");
+  /**
+   * Runs when all six digits are in. reset-verify only checks the code; the
+   * code is consumed later by reset-confirm, inside its own transaction.
+   */
+  const handleVerifyCode = async (fullCode: string) => {
+    if (isExpired) {
+      addToast("error", "The code has expired. Go back and request a new one.");
+      return;
+    }
+    setVerifying(true);
+    try {
+      const res = await fetch("/api/vault/reset-verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: fullCode }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSlotStatus("error");
+        addToast("error", data.error || "Incorrect verification code.");
+        return;
+      }
+      setSlotStatus("success");
+      setVerifiedCode(fullCode);
+      setTimeout(() => setStep("password"), 700);
+    } catch {
+      setSlotStatus("error");
+      addToast("error", "Something went wrong. Please try again.");
+    } finally {
+      setVerifying(false);
+    }
   };
 
   const handlePasswordReset = async (e: React.FormEvent) => {
@@ -142,37 +150,31 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
                   )}
                 </div>
 
-                {/* OTP inputs */}
-                <div className="flex gap-2 justify-center" onPaste={handleCodePaste}>
-                  {code.map((digit, i) => (
-                    <input
-                      key={i}
-                      ref={(el) => { inputRefs.current[i] = el; }}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleCodeChange(i, e.target.value)}
-                      onKeyDown={(e) => handleCodeKeyDown(i, e)}
-                      disabled={isExpired}
-                      className={`w-11 h-12 text-center text-xl font-bold rounded-xl border-2 bg-white/[0.05] outline-none transition-all ${
-                        digit
-                          ? "border-primary text-white shadow-[0_0_12px_rgba(79,70,229,0.3)]"
-                          : "border-white/10 text-white/40"
-                      } focus:border-primary focus:shadow-[0_0_12px_rgba(79,70,229,0.3)] disabled:opacity-40`}
-                    />
-                  ))}
+                {/* Six-digit code */}
+                <div className="flex justify-center">
+                  <CodeSlots
+                    length={6}
+                    autoFocus
+                    status={isExpired ? "error" : slotStatus}
+                    disabled={isExpired || verifying}
+                    onChange={() => { if (slotStatus !== "idle") setSlotStatus("idle"); }}
+                    onComplete={(code) => { void handleVerifyCode(code); }}
+                    accentColor={tokens.accent}
+                    inkColor={tokens.ink}
+                    slotColor="#141821"
+                    digitColor="#ffffff"
+                    dangerColor="#ff8585"
+                    slotSize={44}
+                    gap={8}
+                    radius={12}
+                    ariaLabel="Vault reset code"
+                  />
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleVerifyCode}
-                  disabled={isExpired || code.join("").length < 6}
-                  className="btn-sheen w-full h-10 rounded-xl bg-primary text-white font-semibold shadow-lg shadow-black/30 flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 hover:shadow-black/40 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <ShieldCheck size={16} />
-                  Verify Code
-                </button>
+                <p className="text-center text-[11px] text-white/30 flex items-center justify-center gap-1.5">
+                  {verifying ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
+                  {isExpired ? "Code expired — go back and request a new one." : "The code is checked as soon as all six digits are in."}
+                </p>
               </div>
             ) : (
               <form onSubmit={handlePasswordReset} className="space-y-4">
