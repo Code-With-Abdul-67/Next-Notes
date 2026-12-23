@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { FolderOpen, MoreHorizontal, Pencil, Archive, RotateCcw } from "lucide-react";
+import { FolderOpen, MoreHorizontal, Pencil, RotateCcw } from "lucide-react";
 import FolderFloat from "@/frontend/components/reactbits/FolderFloat/FolderFloat";
+import FuseButton from "@/frontend/components/reactbits/FuseButton/FuseButton";
 import HoldToDelete from "@/frontend/components/ui/HoldToDelete";
 import { useThemeTokens } from "@/frontend/lib/useThemeTokens";
 import type { FolderSummary } from "@/frontend/lib/views";
@@ -122,14 +123,24 @@ export default function FolderTile({
                       </button>
                     )
                   : onArchive && (
-                      <button
-                        role="menuitem"
-                        onClick={() => { setMenuOpen(false); onArchive(); }}
-                        className="w-full flex items-center gap-2 text-left px-3 py-2 rounded-lg text-xs font-medium text-white/60 hover:text-white hover:bg-white/5 transition-colors"
-                      >
-                        <Archive size={13} />
-                        Archive
-                      </button>
+                      <div className="px-1 py-0.5">
+                        <FuseButton
+                          label="Archive"
+                          undoLabel="Undo"
+                          doneLabel="Archived"
+                          size="sm"
+                          radius={10}
+                          fuse="bottom"
+                          fuseThickness={1.5}
+                          undoWindow={4000}
+                          commitOn="press"
+                          color={tokens.ink}
+                          background={tokens.panelBg}
+                          fuseColor={tokens.accent}
+                          onCommit={() => onArchive()}
+                          onUndo={() => onRestore?.()}
+                        />
+                      </div>
                     )}
 
                 <div className="px-1 pt-1 pb-0.5">

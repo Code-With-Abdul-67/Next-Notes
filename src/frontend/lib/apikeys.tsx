@@ -222,6 +222,14 @@ export async function checkAllKeyStatuses(): Promise<(KeyStatus | null)[]> {
 export interface NoraReply {
   reply: string;
   keyIndex: number;
+  /** Token usage reported by the provider, when it sends one. */
+  usage: { total_tokens?: number } | null;
+}
+
+export interface AskNoraOptions {
+  /** Note ids resolved from @ mentions — the server loads only notes the user owns. */
+  noteIds?: string[];
+  signal?: AbortSignal;
 }
 
 /**
@@ -229,7 +237,7 @@ export interface NoraReply {
  * it marks the key red and automatically falls through to the next key. When
  * every key is exhausted or invalid it throws with the last error.
  */
-export async function askNora(prompt: string): Promise<NoraReply> {
+export async function askNora(prompt: string, opts?: AskNoraOptions): Promise<NoraReply> {
   const pool = getKeyPool().keys;
   let lastError = "";
   for (let i = 0; i < pool.length; i++) {
@@ -239,12 +247,13 @@ export async function askNora(prompt: string): Promise<NoraReply> {
       const res = await fetch("/api/nora/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, key }),
+        body: JSON.stringify({ prompt, key, noteIds: opts?.noteIds }),
+        signal: opts?.signal,
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 200 && data.reply) {
         setKeyStatus(key, "green");
-        return { reply: data.reply as string, keyIndex: i };
+        return { reply: data.reply as string, keyIndex: i, usage: data.usage ?? null };
       }
       if (res.status === 429) {
         setKeyStatus(key, "red");
@@ -263,6 +272,7 @@ export async function askNora(prompt: string): Promise<NoraReply> {
       setKeyStatusError(key, (data.error as string) || `HTTP ${res.status}`);
       lastError = (data.error as string) || `HTTP ${res.status}`;
     } catch (e) {
+      if ((e as Error)?.name === "AbortError") throw e; // user pressed stop — do not burn the next key
       setKeyStatus(key, "yellow");
       setKeyStatusError(key, String(e));
       lastError = String(e);
@@ -295,7 +305,7 @@ export async function runNotesAction(
       const data = await res.json().catch(() => ({}));
       if (res.status === 200 && data.reply) {
         setKeyStatus(key, "green");
-        return { reply: data.reply as string, keyIndex: i };
+        return { reply: data.reply as string, keyIndex: i, usage: data.usage ?? null };
       }
       if (res.status === 429) {
         setKeyStatus(key, "red");

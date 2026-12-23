@@ -8,18 +8,20 @@ interface HoldToDeleteProps {
   doneLabel?: string;
   onConfirm: () => void;
   className?: string;
+  disabled?: boolean;
 }
 
 /**
  * Hold-to-confirm wrapper for irreversible actions. Colours and timings live
  * here so every destructive control in the app behaves identically.
  */
-export default function HoldToDelete({ label, doneLabel = "Deleted", onConfirm, className }: HoldToDeleteProps) {
+export default function HoldToDelete({ label, doneLabel = "Deleted", onConfirm, className, disabled }: HoldToDeleteProps) {
   const tokens = useThemeTokens();
 
   return (
     <HoldButton
       className={className}
+      disabled={disabled}
       backgroundColor={tokens.panelBg}
       fillColor="#dc3745"
       textColor={tokens.ink}

@@ -42,6 +42,10 @@ export async function GET(request: Request) {
         isLocked,
         ...(isDeleted ? {} : { isArchived }),
         ...(folderFilter ? { folderId: folderFilter } : {}),
+        // Notes filed in an archived folder are hidden from every non-archive view.
+        ...(!isDeleted && !isArchived && !folderFilter
+          ? { OR: [{ folderId: null }, { folder: { isArchived: false } }] }
+          : {}),
         AND: [
           // Text search (skipped for vault — content is encrypted)
           // Note: SQLite LIKE is case-insensitive for ASCII by default, so no mode needed

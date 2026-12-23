@@ -5,6 +5,7 @@ import { signOut } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Modal, ModalContent, ModalHeader, ModalBody } from "@nextui-org/react";
 import { Trash2, ShieldAlert, HeartCrack, Loader2, Mail } from "lucide-react";
+import HoldToDelete from "@/frontend/components/ui/HoldToDelete";
 
 interface DeleteAccountModalProps {
   isOpen: boolean;
@@ -257,18 +258,13 @@ export default function DeleteAccountModal({
 
                       {error && <p className="text-xs text-red-400 text-center -mt-2">{error}</p>}
 
-                      <button
-                        onClick={handleVerify}
+                      <HoldToDelete
+                        className="w-full"
+                        label={isVerifying ? "Deleting account…" : "Hold to delete account"}
+                        doneLabel="Deleted"
                         disabled={code.join("").length < 6 || isExpired || isVerifying}
-                        className="w-full h-10 rounded-xl flex items-center justify-center gap-2 text-sm font-semibold text-white bg-red-600/80 hover:bg-red-600 border border-red-500/30 shadow-lg shadow-red-900/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        {isVerifying ? (
-                          <Loader2 size={15} className="animate-spin" />
-                        ) : (
-                          <Trash2 size={15} />
-                        )}
-                        {isVerifying ? "Deleting account…" : "Confirm & Delete Account"}
-                      </button>
+                        onConfirm={handleVerify}
+                      />
 
                       <button
                         onClick={onClose}

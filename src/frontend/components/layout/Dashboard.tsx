@@ -6,7 +6,7 @@ import { useIsMac } from "@/frontend/lib/useIsMac";
 
 import { Input } from "@nextui-org/react";
 import CustomSpinner from "@/frontend/components/ui/CustomSpinner";
-import { Search, FileText, Trash2, Lock, Trash, Plus, LockKeyhole, ArrowUpDown, Tag, X, CheckSquare, Bot, Archive, FolderPlus, MoreHorizontal, Pencil, Folder } from "lucide-react";
+import { Search, FileText, Trash2, Lock, Plus, LockKeyhole, ArrowUpDown, Tag, X, CheckSquare, Bot, Archive, FolderPlus, MoreHorizontal, Pencil, Folder } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import Sidebar from "@/frontend/components/layout/Sidebar";
 import NoteCard from "@/frontend/components/notes/NoteCard";
@@ -479,7 +479,12 @@ export default function Dashboard() {
     else executeDeleteToggle(id, currentVal);
   };
 
-  const handleDeletePermanent = (id: string) => setConfirmAction({ type: "delete", id });
+  // The hold-to-confirm control IS the confirmation, so the card's bin action
+  // skips the extra modal and deletes straight away.
+  const handleDeletePermanentConfirmed = (id: string) => {
+    addToast("deleted", "Note permanently deleted");
+    void executeDeletePermanent(id);
+  };
 
   const executeDeletePermanent = async (id: string) => {
     try {
@@ -508,7 +513,26 @@ export default function Dashboard() {
 
   const handleDeleteVault = () => setConfirmAction({ type: "deleteVault", id: "" });
   const handleDeleteAccount = () => setDeleteAccountModalOpen(true);
-  const handleEmptyBin = () => setConfirmAction({ type: "emptyBin", id: "" });
+
+  // Single source of truth for every confirmAction confirmation — used by the
+  // modal's own button and by the hold-to-confirm slot for vault deletion.
+  const runConfirmAction = () => {
+    if (!confirmAction) return;
+    const { type, id, currentVal } = confirmAction;
+    if (type === "vault")         { addToast("vault", "Note moved to Secret Vault"); executeLockToggle(id, currentVal!); }
+    else if (type === "unlock")   { addToast("vault", "Note retrieved from Secret Vault"); executeLockToggle(id, currentVal!); }
+    else if (type === "bin")      { addToast("bin", "Note moved to Recycle Bin"); executeDeleteToggle(id, currentVal!); }
+    else if (type === "delete")   { addToast("deleted", "Note permanently deleted"); executeDeletePermanent(id); }
+    else if (type === "emptyBin") { addToast("deleted", "Recycle Bin emptied"); executeEmptyBin(); }
+    else if (type === "deleteVault") {
+      fetch("/api/vault/delete-confirm", { method: "DELETE" })
+        .then((res) => {
+          if (res.ok) { setHasVaultPassword(false); setVaultUnlocked(false); setVaultPasswordSync(null); if (currentView === "vault") setCurrentView("all"); fetchNotes(); }
+          else addToast("error", "Failed to delete vault");
+        }).catch(() => addToast("error", "Failed to delete vault"));
+    }
+    setConfirmAction(null);
+  };
 
   const handleLockVault = () => {
     setVaultUnlocked(false);
@@ -625,6 +649,69 @@ export default function Dashboard() {
       fetchFolders();
     } catch {
       addToast("error", "Failed to rename folder");
+    }
+  };
+
+  const setNoteArchived = async (id: string, archived: boolean, opts?: { refresh?: boolean }) => {
+    try {
+      const res = await fetch(`/api/notes/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isArchived: archived }),
+      });
+      if (!res.ok) {
+        addToast("error", archived ? "Failed to archive note" : "Failed to restore note");
+        return;
+      }
+      // Archiving keeps the card mounted until the fuse burns out so the undo
+      // window and its toast survive — the caller refreshes on settle instead.
+      if (opts?.refresh !== false) {
+        fetchNotes(true);
+        fetchFolders();
+      }
+    } catch {
+      addToast("error", "Failed to update note");
+    }
+  };
+
+  const handleArchiveNote = (note: Note) => {
+    if (note.isArchived) {
+      addToast("archive", `"${note.title || "Untitled"}" is already archived`);
+      return;
+    }
+    void setNoteArchived(note.id, true, { refresh: false });
+  };
+
+  const handleUnarchiveNote = (note: Note) => {
+    void setNoteArchived(note.id, false);
+  };
+
+  const handleArchiveSettled = (note: Note) => {
+    fetchNotes(true);
+    fetchFolders();
+    addToast("archive", `"${note.title || "Untitled"}" archived`, {
+      actionLabel: "Undo",
+      onAction: () => void setNoteArchived(note.id, false),
+    });
+  };
+
+  const handleRestoreFolder = async (id: string) => {
+    try {
+      const res = await fetch(`/api/folders/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isArchived: false }),
+      });
+      if (!res.ok) {
+        addToast("error", "Failed to restore folder");
+        return;
+      }
+      addToast("success", "Folder restored");
+      fetchFolders();
+      fetchArchivedFolders();
+      fetchNotes(true);
+    } catch {
+      addToast("error", "Failed to restore folder");
     }
   };
 
@@ -792,12 +879,14 @@ export default function Dashboard() {
 
   // The Folders band belongs to the All-notes view only, and only when folders exist.
   const showFoldersBand = currentView === "all" && folders.length > 0;
+  const showArchivedFolders = currentView === "archive" && archivedFolders.length > 0;
 
   // Note counts for sidebar
-  const noteCounts: { all: number; vault: number; bin: number; todos?: number } = { all: 0, vault: 0, bin: 0 };
+  const noteCounts: { all: number; vault: number; bin: number; todos?: number; archive?: number } = { all: 0, vault: 0, bin: 0 };
   if (currentView === "all") noteCounts.all = notes.length;
   else if (currentView === "vault") noteCounts.vault = notes.length;
   else if (currentView === "bin") noteCounts.bin = notes.length;
+  else if (currentView === "archive") noteCounts.archive = notes.length;
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen">
@@ -853,14 +942,16 @@ export default function Dashboard() {
                 </button>
               )}
               {currentView === "bin" && !loading && (notes.length > 0 || deletedTodos.length > 0) && (
-                <button onClick={handleEmptyBin}
-                  className="group relative overflow-hidden ml-2 flex items-center gap-1.5 px-3 h-7 rounded-lg text-xs font-semibold text-red-400 bg-red-500/10 border border-red-500/20 transition-all duration-200 hover:bg-red-500/20 hover:border-red-500/40">
-                  <div className="absolute inset-0 pointer-events-none z-0">
-                    <div className="absolute -inset-full top-0 block w-1/2 h-full bg-gradient-to-r from-transparent via-red-400/[0.15] to-transparent skew-x-12 transform -translate-x-full transition-transform duration-700 ease-out group-hover:translate-x-[400%]" />
-                  </div>
-                  <Trash size={13} className="relative z-10" />
-                  <span className="relative z-10">Empty Bin</span>
-                </button>
+                <div className="ml-2">
+                  <HoldToDelete
+                    label="Empty Bin"
+                    doneLabel="Emptied"
+                    onConfirm={() => {
+                      addToast("deleted", "Recycle Bin emptied");
+                      void executeEmptyBin();
+                    }}
+                  />
+                </div>
               )}
 
               {currentView === "all" && (
@@ -1078,7 +1169,7 @@ export default function Dashboard() {
                 <div className="flex items-center justify-center h-64"><CustomSpinner size={48} /></div>
               ) : loading ? (
                 <div className="flex items-center justify-center h-64"><CustomSpinner size={48} /></div>
-              ) : sortedNotes.length === 0 && !(currentView === "bin" && deletedTodos.length > 0) && !showFoldersBand ? (
+              ) : sortedNotes.length === 0 && !(currentView === "bin" && deletedTodos.length > 0) && !showFoldersBand && !showArchivedFolders ? (
                 <div className="flex flex-col items-center justify-center h-64 text-center p-4 gap-4">
                   <p className="text-white/40 text-sm max-w-sm">
                     {activeTag ? `No notes tagged with #${activeTag}.` :
@@ -1114,6 +1205,28 @@ export default function Dashboard() {
                       </div>
                     </div>
                   )}
+
+                  {showArchivedFolders && (
+                    <div>
+                      <p className="text-[11px] font-semibold text-white/30 uppercase tracking-widest mb-3 px-1">Archived folders</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                        {archivedFolders.map((folder) => (
+                          <FolderTile
+                            key={folder.id}
+                            folder={folder}
+                            notes={[]}
+                            archived
+                            onOpen={() => handleOpenFolder(folder.id)}
+                            onOpenNote={handleOpenNoteById}
+                            onRename={() => setFolderDialog({ mode: "rename", id: folder.id, name: folder.name })}
+                            onRestore={() => void handleRestoreFolder(folder.id)}
+                            onDelete={() => void handleDeleteFolder(folder)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <AnimatePresence mode="popLayout">
                     {hasPinnedDivider && (
                       <div key="pinned-section">
@@ -1121,7 +1234,7 @@ export default function Dashboard() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                           {pinnedNotes.map((note) => (
                             <motion.div key={note.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.2 }}>
-                              <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanent} onDuplicate={handleDuplicate} onExport={handleCardExport} onMoveToFolder={handleMoveNoteToFolder} folders={folders} />
+                              <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanentConfirmed} onDuplicate={handleDuplicate} onExport={handleCardExport} onMoveToFolder={handleMoveNoteToFolder} folders={folders} onArchive={currentView === "archive" ? undefined : handleArchiveNote} onUnarchive={handleUnarchiveNote} onArchiveSettled={handleArchiveSettled} />
                             </motion.div>
                           ))}
                         </div>
@@ -1133,7 +1246,7 @@ export default function Dashboard() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                           {unpinnedNotes.map((note) => (
                             <motion.div key={note.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.2 }}>
-                              <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanent} onDuplicate={handleDuplicate} onExport={handleCardExport} onMoveToFolder={handleMoveNoteToFolder} folders={folders} />
+                              <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanentConfirmed} onDuplicate={handleDuplicate} onExport={handleCardExport} onMoveToFolder={handleMoveNoteToFolder} folders={folders} onArchive={currentView === "archive" ? undefined : handleArchiveNote} onUnarchive={handleUnarchiveNote} onArchiveSettled={handleArchiveSettled} />
                             </motion.div>
                           ))}
                         </div>
@@ -1143,7 +1256,7 @@ export default function Dashboard() {
                       <div key="flat-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                         {sortedNotes.map((note) => (
                           <motion.div key={note.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.2 }}>
-                            <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanent} onDuplicate={handleDuplicate} onExport={handleCardExport} onMoveToFolder={handleMoveNoteToFolder} folders={folders} />
+                            <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanentConfirmed} onDuplicate={handleDuplicate} onExport={handleCardExport} onMoveToFolder={handleMoveNoteToFolder} folders={folders} onArchive={currentView === "archive" ? undefined : handleArchiveNote} onUnarchive={handleUnarchiveNote} onArchiveSettled={handleArchiveSettled} />
                           </motion.div>
                         ))}
                       </div>
@@ -1187,7 +1300,7 @@ export default function Dashboard() {
                                 <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${prioClass}`}>
                                   {todo.priority}
                                 </span>
-                                <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <div className="flex items-center gap-1.5 shrink-0">
                                   <button
                                     onClick={() => handleRestoreTodo(todo.id)}
                                     title="Restore task"
@@ -1195,13 +1308,11 @@ export default function Dashboard() {
                                   >
                                     Restore
                                   </button>
-                                  <button
-                                    onClick={() => handleDeleteTodoPermanent(todo.id)}
-                                    title="Delete permanently"
-                                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-red-400 bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 transition-colors"
-                                  >
-                                    Delete
-                                  </button>
+                                  <HoldToDelete
+                                    label="Hold to delete"
+                                    doneLabel="Deleted"
+                                    onConfirm={() => void handleDeleteTodoPermanent(todo.id)}
+                                  />
                                 </div>
                               </motion.div>
                             );
@@ -1265,23 +1376,12 @@ export default function Dashboard() {
         <ConfirmationModal
           isOpen={true}
           onClose={() => setConfirmAction(null)}
-          onConfirm={() => {
-            if (!confirmAction) return;
-            const { type, id, currentVal } = confirmAction;
-            if (type === "vault")         { addToast("vault", "Note moved to Secret Vault"); executeLockToggle(id, currentVal!); }
-            else if (type === "unlock")   { addToast("vault", "Note retrieved from Secret Vault"); executeLockToggle(id, currentVal!); }
-            else if (type === "bin")      { addToast("bin", "Note moved to Recycle Bin"); executeDeleteToggle(id, currentVal!); }
-            else if (type === "delete")   { addToast("deleted", "Note permanently deleted"); executeDeletePermanent(id); }
-            else if (type === "emptyBin") { addToast("deleted", "Recycle Bin emptied"); executeEmptyBin(); }
-            else if (type === "deleteVault") {
-              fetch("/api/vault/delete-confirm", { method: "DELETE" })
-                .then((res) => {
-                  if (res.ok) { setHasVaultPassword(false); setVaultUnlocked(false); setVaultPasswordSync(null); if (currentView === "vault") setCurrentView("all"); fetchNotes(); }
-                  else addToast("error", "Failed to delete vault");
-                }).catch(() => addToast("error", "Failed to delete vault"));
-            }
-            setConfirmAction(null);
-          }}
+          onConfirm={runConfirmAction}
+          confirmSlot={
+            confirmAction.type === "deleteVault" ? (
+              <HoldToDelete label="Hold to wipe vault" doneLabel="Wiped" onConfirm={runConfirmAction} />
+            ) : undefined
+          }
           title={
             confirmAction.type === "vault" ? "Move to Vault?" :
             confirmAction.type === "unlock" ? "Remove from Vault?" :
