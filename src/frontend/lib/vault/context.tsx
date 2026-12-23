@@ -39,6 +39,7 @@ export type VaultState =
 
 export interface VaultStatus {
   hasVault: boolean;
+  migrationMode?: boolean;
   version: number;
   status: string;
   kdf: KdfParams;
@@ -60,6 +61,7 @@ export interface VaultContextValue {
   metadata: VaultStatus | null;
   dek: CryptoKey | null;
   previousWrapWarning: boolean;
+  migrationMode: boolean;
   error: string | null;
   setup(password: string): Promise<{ recoveryKey: string }>;
   unlock(password: string): Promise<CryptoKey>;
@@ -95,6 +97,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   const [metadata, setMetadata] = useState<VaultStatus | null>(null);
   const [dek, setDek] = useState<CryptoKey | null>(null);
   const [previousWrapWarning, setPreviousWrapWarning] = useState(false);
+  const [migrationMode, setMigrationMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -102,6 +105,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       setState("none");
       setMetadata(null);
       setDek(null);
+      setMigrationMode(false);
       return;
     }
 
@@ -114,14 +118,18 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       if (!response.ok) {
         throw new Error(await readError(response));
       }
-      const data = (await response.json()) as VaultStatus | { hasVault: false };
+      const data = (await response.json()) as
+        | VaultStatus
+        | { hasVault: false; migrationMode?: boolean };
       if (!("hasVault" in data) || !data.hasVault) {
         setMetadata(null);
         setDek(null);
+        setMigrationMode(data.migrationMode === true);
         setState("none");
         return;
       }
       setMetadata(data);
+      setMigrationMode(false);
       setState((current) => (current === "unlocked" ? "unlocked" : "locked"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load the vault.");
@@ -535,6 +543,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       metadata,
       dek,
       previousWrapWarning,
+      migrationMode,
       error,
       setup,
       unlock,
@@ -550,6 +559,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       metadata,
       dek,
       previousWrapWarning,
+      migrationMode,
       error,
       setup,
       unlock,

@@ -90,7 +90,7 @@ export default function Dashboard() {
     refresh: refreshVault,
   } = useVault();
   const vaultUnlocked = vaultState === "unlocked";
-  const hasVaultPassword = vaultMetadata !== null;
+  const hasVault = vaultMetadata !== null;
   const vaultChecked = vaultState !== "loading";
   const [vaultUnlockModalOpen, setVaultUnlockModalOpen] = useState(false);
   const pendingVaultLockRef = useRef<{ id: string; title: string; content: string; tags: string } | null>(null);
@@ -373,7 +373,7 @@ export default function Dashboard() {
 
   const handleLockToggle = (id: string, currentVal: boolean) => {
     if (!currentVal) {
-      if (!hasVaultPassword) { handleViewChange("vault"); return; }
+      if (!hasVault) { handleViewChange("vault"); return; }
       if (!vaultUnlocked) {
         const note = notes.find((n) => n.id === id);
         if (note) pendingVaultLockRef.current = { id: note.id, title: note.title, content: note.content, tags: note.tags ?? "" };
@@ -587,7 +587,7 @@ export default function Dashboard() {
         onViewChange={handleViewChange}
         onNewNote={handleNewNote}
         onOpenSettings={() => setIsSettingsOpen(true)}
-        hasVaultPassword={hasVaultPassword}
+        hasVault={hasVault}
         onDeleteVault={handleDeleteVault}
         onDeleteAccount={handleDeleteAccount}
         user={{ name: userName || session?.user?.name, email: session?.user?.email }}
@@ -1064,7 +1064,7 @@ export default function Dashboard() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         user={{ name: userName || session?.user?.name, email: session?.user?.email }}
-        hasVaultPassword={hasVaultPassword}
+        hasVault={hasVault}
         onDeleteVault={handleDeleteVault}
         onDeleteAccount={handleDeleteAccount}
         onUpdateUserName={(newName) => {

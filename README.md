@@ -34,11 +34,11 @@ A premium, secure, and beautifully designed note-taking workspace built with **N
 
 ### 4- 🔒 Secret Vault
 - **AES-256-GCM client-side encryption** — your vault password never leaves the browser
-- PBKDF2 key derivation with SHA-256, 100,000 iterations
-- Create, unlock, and lock the vault with a master password
+- PBKDF2-SHA512 key derivation with 1,000,000 iterations, run in a worker
+- Create, unlock, and lock the vault; the password derives the key locally
 - **Vault auto-lock** — automatically locks after 10 minutes of inactivity
 - **Lock Vault button** in the vault header with confirmation modal
-- **Forgot password** — sends a 6-digit OTP to your registered email (5-minute expiry)
+- **Recovery key** — shown once; a password change rewraps the same key and keeps the old wrap for 7 days
 - Vault notes are fully encrypted before being sent to the server — the server never sees plaintext
 - Redirects to vault setup when trying to lock a note without a vault
 
@@ -73,11 +73,11 @@ A premium, secure, and beautifully designed note-taking workspace built with **N
 
 | Area | Implementation |
 |---|---|
-| Vault encryption | AES-256-GCM, client-side only |
-| Key derivation | PBKDF2-SHA256, 100k iterations |
-| Password storage | bcrypt (12 rounds) |
-| Brute-force protection | 5 attempts / 15 min rate limit on vault verify |
-| Timing attack prevention | `crypto.timingSafeEqual` for OTP comparison |
+| Vault encryption | AES-256-GCM, client-side only, versioned v2 header |
+| Key derivation | PBKDF2-SHA512, 1,000,000 iterations, in a worker |
+| Password storage | None; the server stores only wrapped keys and KDF metadata |
+| Brute-force protection | 5-attempt OTP lockout, 10 challenges/min, 12+ character password |
+| Timing attack prevention | `crypto.timingSafeEqual` for OTP and challenge comparison |
 | Input sanitization | Title capped at 500 chars, content at 100k chars |
 | Permanent delete guard | Notes must be in bin before permanent deletion |
 | Session security | JWT strategy, `refetchOnWindowFocus: false` |
@@ -133,19 +133,42 @@ src/
     │   ├── notes/                # NoteCard, NoteEditorModal
     │   ├── todos/                # TodoList, TodoCard
     │   ├── nora/                 # NoraSection (chat + templates)
-    │   ├── vault/                # VaultLock, VaultReset, VaultUnlockModal
+    │   ├── vault/                # VaultLock, VaultUnlockModal, VaultDeleteModal, ChangeVaultPasswordModal
     │   └── ui/                   # CommandPalette, SettingsModal, ShortcutsModal, Toast
     ├── context/
     │   └── ThemeContext.tsx      # Theme palettes + CSS-variable application
     └── lib/
-        ├── crypto.ts             # AES-256-GCM encrypt/decrypt utilities
+        ├── crypto/               # AES-256-GCM format, KDF, keys, worker client
+        ├── vault/                # Vault provider, note encryption, proof helpers
         ├── apikeys.tsx           # Nora key pool (localStorage) + ladder
         └── useIsMac.ts           # Platform detection for shortcut hints
 ```
 
 
+## 🔁 Legacy vault migration
+
+The old server-side vault password is removed in stages. Take a verified backup before starting.
+
+1. Verify the baseline on a copy. On an existing pre-baseline database (tables present, no `_prisma_migrations`), mark the baseline applied:
+   `pnpm exec prisma migrate resolve --applied 20261223200000_baseline`
+   For a fresh empty database, skip the wipe and run `pnpm db:migrate` directly. Skip steps 1 and 2 entirely on a database already at M2.
+2. Apply only the vault metadata migration and record it, leaving the drop pending:
+   `pnpm exec prisma db execute --file prisma/migrations/20261223200100_vault_folders/migration.sql --schema prisma/schema.prisma`
+   `pnpm exec prisma migrate resolve --applied 20261223200100_vault_folders`
+   Then run `pnpm exec prisma migrate status`. It must list exactly one pending migration, `20261224000000_drop_vault_password`, and `User.vaultPassword` must still exist. Stop if either is false.
+3. Set `VAULT_MIGRATION_MODE=1` and deploy the app. New vault setup returns 503. Keep the mode set until after step 7.
+4. Preview the wipe: `pnpm db:wipe-legacy --dry-run`. The output shows the database name and counts for v1, v1 unlocked, new-format, unknown, legacy password users, and Vault rows.
+5. Apply the wipe with the database name from step 4:
+   `VAULT_MIGRATION_MODE=1 pnpm db:wipe-legacy --apply --database=<name>`
+   If step 4 or 5 exits non-zero, stop. Exit 2 means a `Vault` row exists, exit 3 means a new-format note exists, exit 4 means an unknown locked/ciphertext row exists, and exit 5 means an apply guard failed. Do not apply the drop on an ad-hoc decision. If exit 2 or 3 confirms the new vault is already in use, skip the wipe and apply the drop at step 7 only after confirming zero confirmed-v1 rows and recording the decision.
+6. Deploy the app build whose code no longer reads `User.vaultPassword` (`rg "vaultPassword" src` returns only the wipe integration test), then re-run steps 4 and 5 immediately before the drop.
+7. Apply the drop: `pnpm db:migrate`. This is the only step that applies `20261224000000_drop_vault_password`.
+8. Unset `VAULT_MIGRATION_MODE`; verify `User` has no `vaultPassword` and no non-v2 locked rows remain.
+
+The wipe deletes only confirmed legacy v1 rows: valid base64 of at least 44 bytes, no NXV header, and empty title/content. It also removes confirmed v1 rows that the legacy bin flow unlocked. It refuses if any `Vault` row, any new-format (NXV) note, or any unknown locked/ciphertext row exists. The apply step requires `VAULT_MIGRATION_MODE=1`, an explicit `--apply`, and a matching `--database`. Re-running is safe. The destructive wipe integration test runs only when `WIPE_INTEGRATION_DB` is set to a disposable URL; plain `pnpm test` skips it.
+
 ## 🐛 Known Behaviour
 
-- **Vault password reset deletes all vault notes** — this is intentional. Because encryption is client-side, the server cannot re-encrypt notes with the new password. This is the same behaviour as professional password managers.
+- **Vault recovery keeps notes** — the recovery key rewraps the same DEK, and a password change keeps the old wrap for 7 days. The server never sees the password or plaintext.
 - **Vault search** — vault notes store empty strings in the database (encrypted data is in a separate field), so server-side search doesn't match vault notes.
 - **Nora AI keys** — keys live only in the browser. Clearing site data removes them, and you'll need to paste a key again in Settings. There are two SenseNova gateways, `.ai` (international) and `.cn` (mainland China); a key from one doesn't work on the other, and this app uses the international one.

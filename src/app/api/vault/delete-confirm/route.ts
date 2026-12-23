@@ -41,10 +41,6 @@ export async function DELETE(request: Request) {
     await prisma.$transaction(async (tx) => {
       await tx.vault.deleteMany({ where: { userId } });
       await tx.note.deleteMany({ where: { userId, isLocked: true } });
-      await tx.user.update({
-        where: { id: userId },
-        data: { vaultPassword: null },
-      });
     });
 
     return noStore(NextResponse.json({ ok: true }));

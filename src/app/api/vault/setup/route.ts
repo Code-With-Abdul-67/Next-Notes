@@ -11,6 +11,15 @@ import {
 
 /** POST /api/vault/setup: store metadata only. No password field is accepted. */
 export async function POST(request: Request) {
+  if (process.env.VAULT_MIGRATION_MODE === "1") {
+    return noStore(
+      NextResponse.json(
+        { error: "Vault setup is temporarily disabled during migration." },
+        { status: 503 }
+      )
+    );
+  }
+
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
     return noStore(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));

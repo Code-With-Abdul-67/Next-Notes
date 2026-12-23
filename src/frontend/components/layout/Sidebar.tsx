@@ -17,7 +17,7 @@ interface SidebarProps {
     name?: string | null;
     email?: string | null;
   };
-  hasVaultPassword: boolean;
+  hasVault: boolean;
   onDeleteVault: () => void;
   onDeleteAccount?: () => void;
   noteCounts?: { all: number; vault: number; bin: number; todos?: number; nora?: number };
@@ -97,7 +97,7 @@ interface SidebarContentProps {
   onNewNote: () => void;
   onOpenSettings: () => void;
   user: { name?: string | null; email?: string | null };
-  hasVaultPassword: boolean;
+  hasVault: boolean;
   onDeleteVault: () => void;
   onDeleteAccount?: () => void;
   onLogout: () => void;
@@ -111,7 +111,7 @@ function SidebarContent({
   onNewNote,
   onOpenSettings,
   user,
-  hasVaultPassword,
+  hasVault,
   onDeleteVault,
   onDeleteAccount,
   onLogout,
@@ -214,7 +214,7 @@ export default function Sidebar({
   onNewNote,
   onOpenSettings,
   user,
-  hasVaultPassword,
+  hasVault,
   onDeleteVault,
   onDeleteAccount,
   noteCounts,
@@ -237,7 +237,7 @@ export default function Sidebar({
     onNewNote,
     onOpenSettings,
     user,
-    hasVaultPassword,
+    hasVault,
     onDeleteVault,
     onDeleteAccount,
     onLogout: () => setLogoutConfirmOpen(true),

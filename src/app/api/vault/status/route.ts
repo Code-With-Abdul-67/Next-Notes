@@ -16,7 +16,12 @@ export async function GET() {
   try {
     const vault = await prisma.vault.findUnique({ where: { userId } });
     if (!vault) {
-      return noStore(NextResponse.json({ hasVault: false }));
+      return noStore(
+        NextResponse.json({
+          hasVault: false,
+          migrationMode: process.env.VAULT_MIGRATION_MODE === "1",
+        })
+      );
     }
 
     const expired = isPreviousWrapExpired(vault.wrapChangedAt);

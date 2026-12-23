@@ -14,7 +14,7 @@ interface VaultLockProps {
 type Mode = "unlock" | "setup" | "recovery";
 
 export default function VaultLock({ onRecoveryKey }: VaultLockProps) {
-  const { metadata, state, setup, unlock, recover, error } = useVault();
+  const { metadata, state, setup, unlock, recover, error, migrationMode } = useVault();
   const { toasts, addToast, removeToast } = useToast();
   const [mode, setMode] = useState<Mode>(metadata ? "unlock" : "setup");
   const [password, setPassword] = useState("");
@@ -27,6 +27,26 @@ export default function VaultLock({ onRecoveryKey }: VaultLockProps) {
 
   const isSetup = mode === "setup";
   const isRecovery = mode === "recovery";
+
+  if (isSetup && migrationMode) {
+    return (
+      <div className="flex justify-center items-center py-12 px-4">
+        <Card className="glass-panel w-full max-w-md border border-white/10 rounded-2xl p-6 bg-black/40">
+          <CardHeader className="flex flex-col items-center text-center pb-2 gap-2">
+            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 mb-2">
+              <Lock size={32} />
+            </div>
+            <h2 className="text-xl font-bold text-white">Vault setup paused</h2>
+            <p className="text-sm text-white/50 leading-relaxed">
+              New vault setup is temporarily disabled while the legacy vault data is migrated.
+              Try again shortly.
+            </p>
+          </CardHeader>
+          <CardBody />
+        </Card>
+      </div>
+    );
+  }
 
   const handleSetup = async (event: React.FormEvent) => {
     event.preventDefault();

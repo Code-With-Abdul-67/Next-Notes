@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "db:wipe-legacy": "node scripts/wipe-legacy-vault.mjs"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",

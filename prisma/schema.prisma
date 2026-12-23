@@ -40,7 +40,6 @@ model User {
   email         String?   @unique
   emailVerified DateTime?
   image         String?
-  vaultPassword String?   // Hashed master password, removed after the legacy wipe
   themeConfig   String?   @db.Text // JSON string for Discord Nitro-style custom theme settings
   accounts      Account[]
   sessions      Session[]
