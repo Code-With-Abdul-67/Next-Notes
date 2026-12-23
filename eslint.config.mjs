@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored verbatim from the reactbits.dev registry — read-only third-party
+    // code, never edited here, so linting it only adds noise we must not "fix".
+    "src/frontend/components/reactbits/**",
   ]),
 ]);
 
