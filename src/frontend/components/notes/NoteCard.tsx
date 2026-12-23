@@ -82,7 +82,7 @@ export default function NoteCard({
   const [moveOpen, setMoveOpen] = useState(false);
   const currentFolder = note.folderId ?? null;
   const formattedDate = new Date(note.updatedAt).toLocaleDateString(undefined, {
-    month: "short", day: "numeric", year: "numeric",
+    month: "short", day: "numeric",
   });
   const formattedTime = new Date(note.updatedAt).toLocaleTimeString(undefined, {
     hour: "2-digit", minute: "2-digit", hour12: true,
@@ -188,7 +188,7 @@ export default function NoteCard({
             >
               <div className="flex items-center gap-1.5 text-[10px] text-white/40">
                 <Calendar size={11} className="text-white/30" />
-                <span>{fullTimestamp}</span>
+                <span className="whitespace-nowrap">{fullTimestamp}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 {onUnarchive && (
@@ -226,7 +226,7 @@ export default function NoteCard({
             >
               <div className="flex items-center gap-1.5 text-[10px] text-white/40">
                 <Calendar size={11} className="text-white/30" />
-                <span>{fullTimestamp}</span>
+                <span className="whitespace-nowrap">{fullTimestamp}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 {onDeleteToggle && (
@@ -256,7 +256,7 @@ export default function NoteCard({
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-1.5 text-[10px] text-white/40 transition-colors duration-300 group-hover:text-accent">
                 <Calendar size={11} className="text-white/30 transition-colors duration-300 group-hover:text-accent" />
-                <span>{fullTimestamp}</span>
+                <span className="whitespace-nowrap">{fullTimestamp}</span>
               </div>
               {!note.isLocked && wordCount > 0 && (
                 <span className="text-[10px] text-white/25">

@@ -51,9 +51,9 @@ export default function FolderTile({
   const itemCount = folder.noteCount;
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col w-[200px]">
       {/* The papers fly upward — keep this box tall enough that nothing is clipped. */}
-      <div className="flex justify-center items-end pt-16 pb-1">
+      <div className="flex justify-start items-end pt-14 pb-1">
         <FolderFloat
           items={items}
           label={folder.name}
@@ -73,7 +73,7 @@ export default function FolderTile({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-2 px-1 pt-1">
+      <div className="flex items-center justify-between gap-2 pt-1">
         <button
           type="button"
           onClick={onOpen}
