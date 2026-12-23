@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { signOut } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Modal, ModalContent, ModalHeader, ModalBody } from "@nextui-org/react";
+import { Modal, ModalContent, ModalHeader, ModalBody, Input } from "@nextui-org/react";
 import { Trash2, ShieldAlert, HeartCrack, Loader2, Mail } from "lucide-react";
 
 interface DeleteAccountModalProps {
@@ -29,6 +29,7 @@ export default function DeleteAccountModal({
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Reset everything when modal opens
@@ -40,6 +41,7 @@ export default function DeleteAccountModal({
       setIsExpired(false);
       setError("");
       setCodeSent(false);
+      setConfirmText("");
       setIsSending(false);
       setIsVerifying(false);
     }
@@ -103,6 +105,7 @@ export default function DeleteAccountModal({
   const handleVerify = async () => {
     const fullCode = code.join("");
     if (fullCode.length !== 6) { setError("Enter the complete 6-digit code."); return; }
+    if (confirmText !== "DELETE") { setError("Type DELETE to confirm."); return; }
     if (isExpired) { setError("Code expired. Request a new one."); return; }
     setIsVerifying(true);
     setError("");
@@ -110,7 +113,7 @@ export default function DeleteAccountModal({
       const res = await fetch("/api/user/delete-confirm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: fullCode }),
+        body: JSON.stringify({ code: fullCode, confirm: "DELETE_ACCOUNT" }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Verification failed."); return; }
@@ -246,6 +249,19 @@ export default function DeleteAccountModal({
                         </div>
                       </div>
 
+                      <Input
+                        label="Confirmation"
+                        placeholder="Type DELETE"
+                        variant="flat"
+                        value={confirmText}
+                        onChange={(event) => setConfirmText(event.target.value)}
+                        classNames={{
+                          inputWrapper: "glass-input",
+                          input: "text-white placeholder:text-white/20",
+                          label: "text-white/50",
+                        }}
+                      />
+
                       {isExpired && (
                         <p className="text-xs text-red-400 text-center -mt-2">
                           Code expired.{" "}
@@ -259,7 +275,7 @@ export default function DeleteAccountModal({
 
                       <button
                         onClick={handleVerify}
-                        disabled={code.join("").length < 6 || isExpired || isVerifying}
+                        disabled={code.join("").length < 6 || confirmText !== "DELETE" || isExpired || isVerifying}
                         className="w-full h-10 rounded-xl flex items-center justify-center gap-2 text-sm font-semibold text-white bg-red-600/80 hover:bg-red-600 border border-red-500/30 shadow-lg shadow-red-900/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         {isVerifying ? (

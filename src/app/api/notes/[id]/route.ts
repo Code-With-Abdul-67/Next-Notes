@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/backend/lib/auth";
 import { prisma } from "@/backend/lib/prisma";
+import { consumeOtp, OtpError } from "@/backend/lib/otp";
 import {
   FolderAccessError,
   MAX_CONTENT_LENGTH,
@@ -104,11 +105,12 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions);
-  if (!session || !session.user) {
+  if (!session || !session.user || !session.user.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const userId = (session.user as { id: string }).id as string;
+  const email = session.user.email;
   const { id } = await context.params;
 
   if (!id || typeof id !== "string") {
@@ -127,9 +129,35 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
       return NextResponse.json({ error: "Note must be in the recycle bin before permanent deletion" }, { status: 403 });
     }
 
+    const body = await request.json().catch(() => null);
+    const data = body as Record<string, unknown> | null;
+
+    if (data?.confirm === "DELETE_VAULT") {
+      return NextResponse.json({ error: "Use the vault deletion flow." }, { status: 400 });
+    }
+
+    if (note.isLocked) {
+      if (data?.confirm === undefined) {
+        return NextResponse.json({ error: "A deletion code is required." }, { status: 409 });
+      }
+      if (data.confirm !== "DELETE_NOTE") {
+        return NextResponse.json({ error: "Type DELETE_NOTE to confirm." }, { status: 400 });
+      }
+      if (typeof data.code !== "string" || !/^\d{6}$/.test(data.code)) {
+        return NextResponse.json({ error: "A 6-digit code is required." }, { status: 400 });
+      }
+      const ok = await consumeOtp(email, "note_delete", data.code);
+      if (!ok) {
+        return NextResponse.json({ error: "Invalid or expired code." }, { status: 403 });
+      }
+    }
+
     await prisma.note.delete({ where: { id } });
     return NextResponse.json({ message: "Note deleted permanently" });
   } catch (error) {
+    if (error instanceof OtpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error deleting note:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

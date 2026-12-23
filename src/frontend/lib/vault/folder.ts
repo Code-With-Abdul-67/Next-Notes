@@ -1,5 +1,11 @@
 import { buildAad, decryptBytes, encryptBytes } from "@/frontend/lib/crypto/format";
 
+export interface FolderOption {
+  id: string;
+  name: string;
+  color?: string | null;
+}
+
 export function folderNameAad(userId: string, folderId: string): Uint8Array {
   return buildAad(["folder", userId, folderId, "name"]);
 }

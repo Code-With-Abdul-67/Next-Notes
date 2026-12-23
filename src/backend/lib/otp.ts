@@ -31,7 +31,7 @@ function pepper(): string {
   return value;
 }
 
-/** Purpose-scoped key while the legacy VerificationCode table is still email-unique. */
+/** Test/display helper; the database key is `(email, purpose)`. */
 export function otpKey(email: string, purpose: OtpPurpose): string {
   return `${email}#${purpose}`;
 }
@@ -44,8 +44,8 @@ function codeHash(email: string, purpose: OtpPurpose, code: string): string {
 
 /** Issue a six-digit OTP and store only its HMAC. */
 export async function issueOtp(email: string, purpose: OtpPurpose): Promise<string> {
-  const key = otpKey(email, purpose);
-  const existing = await prisma.verificationCode.findUnique({ where: { email: key } });
+  const where = { email_purpose: { email, purpose } };
+  const existing = await prisma.verificationCode.findUnique({ where });
   if (existing && Date.now() - existing.createdAt.getTime() < OTP_COOLDOWN_MS) {
     throw new OtpError("Please wait before requesting another code.", 429);
   }
@@ -55,9 +55,9 @@ export async function issueOtp(email: string, purpose: OtpPurpose): Promise<stri
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 
   await prisma.verificationCode.upsert({
-    where: { email: key },
-    update: { code: hash, expiresAt, createdAt: new Date(), attempts: 0 },
-    create: { email: key, code: hash, expiresAt, attempts: 0 },
+    where,
+    update: { codeHash: hash, expiresAt, createdAt: new Date(), attempts: 0 },
+    create: { email, purpose, codeHash: hash, expiresAt, attempts: 0 },
   });
 
   return code;
@@ -74,12 +74,12 @@ export async function consumeOtp(
   purpose: OtpPurpose,
   code: string
 ): Promise<boolean> {
-  const key = otpKey(email, purpose);
-  const row = await prisma.verificationCode.findUnique({ where: { email: key } });
+  const where = { email_purpose: { email, purpose } };
+  const row = await prisma.verificationCode.findUnique({ where });
   if (!row) return false;
 
   if (row.expiresAt.getTime() <= Date.now()) {
-    await prisma.verificationCode.delete({ where: { email: key } }).catch(() => {});
+    await prisma.verificationCode.delete({ where }).catch(() => {});
     return false;
   }
 
@@ -87,25 +87,25 @@ export async function consumeOtp(
     throw new OtpError("Too many attempts. Request a new code.", 429);
   }
 
-  const expected = Buffer.from(row.code);
+  const expected = Buffer.from(row.codeHash);
   const actual = Buffer.from(codeHash(email, purpose, code));
   const matches = expected.length === actual.length && timingSafeEqual(expected, actual);
 
   if (!matches) {
     const updated = await prisma.verificationCode.updateMany({
-      where: { email: key, attempts: { lt: MAX_OTP_ATTEMPTS } },
+      where: { email, purpose, attempts: { lt: MAX_OTP_ATTEMPTS } },
       data: { attempts: { increment: 1 } },
     });
     if (updated.count === 0) {
       throw new OtpError("Too many attempts. Request a new code.", 429);
     }
-    const after = await prisma.verificationCode.findUnique({ where: { email: key } });
+    const after = await prisma.verificationCode.findUnique({ where });
     if (after && after.attempts >= MAX_OTP_ATTEMPTS) {
       throw new OtpError("Too many attempts. Request a new code.", 429);
     }
     return false;
   }
 
-  await prisma.verificationCode.delete({ where: { email: key } });
+  await prisma.verificationCode.delete({ where });
   return true;
 }

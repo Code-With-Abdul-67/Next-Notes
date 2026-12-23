@@ -103,11 +103,14 @@ model Todo {
 
 model VerificationCode {
   id        String   @id @default(cuid())
-  email     String   @unique
-  code      String
+  email     String
+  purpose   String
+  codeHash  String
   attempts  Int      @default(0)
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  @@unique([email, purpose])
 }
 
 model Vault {

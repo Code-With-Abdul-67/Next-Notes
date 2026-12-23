@@ -29,11 +29,12 @@ export async function GET(request: Request) {
   const tagFilter = searchParams.get("tag") || "";
 
   try {
-    // Auto-purge bin notes older than 30 days (non-fatal)
+    // Auto-purge bin notes older than 30 days (non-fatal). Locked notes are
+    // exempt: they can only leave the bin through the OTP-backed delete flow.
     if (isDeleted) {
       const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
       await prisma.note.deleteMany({
-        where: { userId, isDeleted: true, updatedAt: { lt: cutoff } },
+        where: { userId, isDeleted: true, isLocked: false, updatedAt: { lt: cutoff } },
       }).catch(() => {});
     }
 
@@ -41,7 +42,9 @@ export async function GET(request: Request) {
       where: {
         userId,
         isDeleted,
-        isLocked,
+        // The bin shows locked and plaintext notes together. Vault and All
+        // Notes keep the locked filter.
+        ...(isDeleted ? {} : { isLocked }),
         AND: [
           // Text search (skipped for vault — content is encrypted)
           // Note: SQLite LIKE is case-insensitive for ASCII by default, so no mode needed
