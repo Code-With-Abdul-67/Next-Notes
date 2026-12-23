@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Input, Textarea } from "@nextui-org/react";
-import { Pin, Lock, Unlock, Loader2, Save, Eye, EyeOff, Palette, Download, Tag, X, FileText, ChevronDown } from "lucide-react";
+import { Pin, Lock, Unlock, Loader2, Save, Eye, EyeOff, Palette, Download, Tag, X, FileText, ChevronDown, Folder } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { NoteColor } from "./NoteCard";
@@ -16,6 +16,8 @@ interface Note {
   isPinned: boolean;
   isLocked: boolean;
   isDeleted: boolean;
+  isArchived?: boolean;
+  folderId?: string | null;
 }
 
 interface NoteEditorModalProps {
@@ -30,9 +32,13 @@ interface NoteEditorModalProps {
     isPinned: boolean,
     isLocked: boolean,
     color: NoteColor,
-    tags: string
+    tags: string,
+    folderId?: string | null
   ) => Promise<void>;
   isSaving: boolean;
+  /** Folder pre-selected for a brand-new note (the folder view passes its id). */
+  folderId?: string | null;
+  folders?: { id: string; name: string }[];
 }
 
 const COLOR_OPTIONS: { value: NoteColor; label: string; cls: string }[] = [
@@ -106,6 +112,8 @@ export default function NoteEditorModal({
   defaultLocked = false,
   onSave,
   isSaving,
+  folderId = null,
+  folders = [],
 }: NoteEditorModalProps) {
   const [title, setTitle]               = useState("");
   const [content, setContent]           = useState("");
@@ -114,6 +122,7 @@ export default function NoteEditorModal({
   const [color, setColor]               = useState<NoteColor>(null);
   const [tags, setTags]                 = useState<string[]>([]);
   const [tagInput, setTagInput]         = useState("");
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(folderId);
   const [previewMode, setPreviewMode]   = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
@@ -135,6 +144,7 @@ export default function NoteEditorModal({
         setIsLocked(note.isLocked);
         setColor(note.color ?? null);
         setTags(note.tags ? note.tags.split(",").filter(Boolean) : []);
+        setSelectedFolderId(note.folderId ?? null);
       } else {
         // New note — try to restore draft
         const draft = loadDraft();
@@ -152,6 +162,7 @@ export default function NoteEditorModal({
         setIsPinned(false);
         setIsLocked(defaultLocked);
         setColor(null);
+        setSelectedFolderId(folderId ?? null);
       }
       setTagInput("");
       setAutoSaveStatus("idle");
@@ -160,7 +171,7 @@ export default function NoteEditorModal({
       setShowTemplates(false);
       setDirty(false);
     }, 0);
-  }, [note, isOpen, defaultLocked]);
+  }, [note, isOpen, defaultLocked, folderId]);
 
   // Auto-save for existing notes
   const triggerAutoSave = useCallback(() => {
@@ -168,12 +179,12 @@ export default function NoteEditorModal({
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(async () => {
       setAutoSaveStatus("saving");
-      await onSave(note!.id, title, content, isPinned, isLocked, color, tags.join(","));
+      await onSave(note!.id, title, content, isPinned, isLocked, color, tags.join(","), selectedFolderId);
       setDirty(false);
       setAutoSaveStatus("saved");
       setTimeout(() => setAutoSaveStatus("idle"), 2000);
     }, 1500);
-  }, [isNewNote, isOpen, note, title, content, isPinned, isLocked, color, tags, onSave]);
+  }, [isNewNote, isOpen, note, title, content, isPinned, isLocked, color, tags, onSave, selectedFolderId]);
 
   useEffect(() => {
     if (!isNewNote && isOpen && dirty) triggerAutoSave();
@@ -208,7 +219,7 @@ export default function NoteEditorModal({
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     if (draftTimer.current) clearTimeout(draftTimer.current);
     clearDraft();
-    await onSave(note ? note.id : null, title, content, isPinned, isLocked, color, tags.join(","));
+    await onSave(note ? note.id : null, title, content, isPinned, isLocked, color, tags.join(","), selectedFolderId);
     onClose();
   }
 
@@ -456,6 +467,25 @@ export default function NoteEditorModal({
                   maxLength={25}
                 />
               </div>
+
+              {/* Folder picker — hidden when the user has no folders yet */}
+              {folders.length > 0 && (
+                <div className="flex items-center gap-2 px-3 py-2 rounded-xl glass-input">
+                  <Folder size={13} className="text-white/30 shrink-0" />
+                  <label htmlFor="note-folder" className="text-[11px] text-white/40 shrink-0">Folder</label>
+                  <select
+                    id="note-folder"
+                    value={selectedFolderId ?? ""}
+                    onChange={(e) => { setSelectedFolderId(e.target.value || null); setDirty(true); }}
+                    className="flex-1 min-w-0 bg-transparent text-xs text-white/80 outline-none cursor-pointer"
+                  >
+                    <option value="">No folder</option>
+                    {folders.map((f) => (
+                      <option key={f.id} value={f.id}>{f.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {previewMode ? (
                 <div className="min-h-[200px] max-h-[400px] overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3">

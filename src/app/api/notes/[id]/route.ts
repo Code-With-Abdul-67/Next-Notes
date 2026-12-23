@@ -30,6 +30,22 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     const body = await request.json();
     const { isPinned, isDeleted, isLocked, encryptedData } = body;
 
+    // folderId: undefined = unchanged, null = unfile, string = must be an owned folder
+    let folderId = note.folderId;
+    if (body.folderId !== undefined) {
+      if (body.folderId === null || body.folderId === "") {
+        folderId = null;
+      } else if (typeof body.folderId === "string") {
+        const folder = await prisma.folder.findUnique({ where: { id: body.folderId } });
+        if (!folder || folder.userId !== userId) {
+          return NextResponse.json({ error: "Folder not found" }, { status: 404 });
+        }
+        folderId = folder.id;
+      } else {
+        return NextResponse.json({ error: "Invalid folder" }, { status: 400 });
+      }
+    }
+
     // Sanitize string fields
     const title = typeof body.title === "string"
       ? body.title.slice(0, MAX_TITLE_LENGTH)
@@ -55,6 +71,8 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
         isPinned: isPinned !== undefined ? isPinned === true : note.isPinned,
         isDeleted: isDeleted !== undefined ? isDeleted === true : note.isDeleted,
         isLocked: isLocked !== undefined ? isLocked === true : note.isLocked,
+        isArchived: body.isArchived !== undefined ? body.isArchived === true : note.isArchived,
+        folderId,
         color,
         tags: body.tags !== undefined ? tags : note.tags,
       },

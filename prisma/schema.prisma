@@ -46,6 +46,21 @@ model User {
   sessions      Session[]
   notes         Note[]
   todos         Todo[]
+  folders       Folder[]
+}
+
+model Folder {
+  id         String   @id @default(cuid())
+  name       String
+  color      String?
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notes      Note[]
+
+  @@index([userId, isArchived])
 }
 
 model Note {
@@ -58,10 +73,15 @@ model Note {
   isPinned      Boolean  @default(false)
   isLocked      Boolean  @default(false)
   isDeleted     Boolean  @default(false)
+  isArchived    Boolean  @default(false)
+  folderId      String?
+  folder        Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   userId        String
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, folderId, isArchived])
 }
 
 model Todo {

@@ -5,7 +5,7 @@ import { Lock, KeyRound, Loader2, ArrowRight } from "lucide-react";
 import { Input, Card, CardBody, CardHeader } from "@nextui-org/react";
 import { motion, AnimatePresence } from "framer-motion";
 import VaultReset from "./VaultReset";
-import Toast, { useToast } from "@/frontend/components/ui/Toast";
+import { useToast } from "@/frontend/components/ui/ToastProvider";
 
 interface VaultLockProps {
   onUnlock: (password: string) => void;
@@ -84,7 +84,7 @@ export default function VaultLock({ onUnlock, hasVaultPassword, onPasswordSet }:
   const [loading, setLoading] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const isSetupMode = !hasVaultPassword;
-  const { toasts, addToast, removeToast } = useToast();
+  const { addToast } = useToast();
 
   const handleSetup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,7 +151,6 @@ export default function VaultLock({ onUnlock, hasVaultPassword, onPasswordSet }:
 
   return (
     <>
-      <Toast toasts={toasts} onRemove={removeToast} />
       <div className="flex justify-center items-center py-12 px-4">
         <Card className="glass-panel w-full max-w-md border border-white/10 rounded-2xl p-6 bg-black/40">
           <CardHeader className="flex flex-col gap-2 items-center text-center pb-2">

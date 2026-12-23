@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Input, Card, CardBody, CardHeader } from "@nextui-org/react";
 import { KeyRound, Loader2, ShieldCheck, ArrowLeft } from "lucide-react";
 
-import Toast, { useToast } from "@/frontend/components/ui/Toast";
+import { useToast } from "@/frontend/components/ui/ToastProvider";
 
 interface VaultResetProps {
   onCancel: () => void;
@@ -21,7 +21,7 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
   const [loading, setLoading] = useState(false);
   const [verifiedCode, setVerifiedCode] = useState("");
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const { toasts, addToast, removeToast } = useToast();
+  const { addToast } = useToast();
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -84,7 +84,6 @@ export default function VaultReset({ onCancel, onResetSuccess }: VaultResetProps
 
   return (
     <>
-      <Toast toasts={toasts} onRemove={removeToast} />
       <div className="flex justify-center items-center py-12 px-4">
         <Card className="glass-panel w-full max-w-md border border-white/10 rounded-2xl p-6 bg-black/40">
           <CardHeader className="flex flex-col items-center text-center pb-2 gap-2">

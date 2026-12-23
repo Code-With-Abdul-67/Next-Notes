@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: dark;
   --background: #0b0d12;
   --foreground: #e7eaf0;
   --theme-accent: #4f46e5;

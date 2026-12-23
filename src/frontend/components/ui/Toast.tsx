@@ -1,15 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Lock, Trash2, Trash, AlertCircle, CheckCircle, Copy } from "lucide-react";
+import { Archive, Lock, Trash2, Trash, AlertCircle, CheckCircle, Copy } from "lucide-react";
+import SwipeToast from "@/frontend/components/reactbits/SwipeToast/SwipeToast";
+import { useThemeTokens } from "@/frontend/lib/useThemeTokens";
 
-export type ToastType = "vault" | "bin" | "deleted" | "error" | "success" | "duplicate";
+export type ToastType = "vault" | "bin" | "deleted" | "error" | "success" | "duplicate" | "archive";
 
-interface ToastMessage {
+export interface ToastMessage {
   id: number;
   type: ToastType;
   message: string;
+  description?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  duration?: number;
 }
 
 interface ToastProps {
@@ -17,79 +21,64 @@ interface ToastProps {
   onRemove: (id: number) => void;
 }
 
-const ICONS: Record<ToastType, React.ReactNode> = {
+export const ICONS: Record<ToastType, React.ReactNode> = {
   vault:     <Lock size={15} className="text-amber-400 shrink-0" />,
   bin:       <Trash2 size={15} className="text-red-400 shrink-0" />,
   deleted:   <Trash size={15} className="text-red-500 shrink-0" />,
   error:     <AlertCircle size={15} className="text-red-400 shrink-0" />,
   success:   <CheckCircle size={15} className="text-green-400 shrink-0" />,
   duplicate: <Copy size={15} className="text-blue-400 shrink-0" />,
+  archive:   <Archive size={15} className="text-amber-400 shrink-0" />,
 };
 
-const COLORS: Record<ToastType, string> = {
-  vault:     "border-amber-500/30 bg-amber-500/10",
-  bin:       "border-red-500/20 bg-red-500/10",
-  deleted:   "border-red-600/30 bg-red-600/10",
-  error:     "border-red-500/40 bg-red-500/15",
-  success:   "border-green-500/30 bg-green-500/10",
-  duplicate: "border-blue-500/30 bg-blue-500/10",
+/** Fuse colour per toast type — matches the accent of the icon. */
+export const FUSE: Record<ToastType, string> = {
+  vault:     "#f59e0b",
+  bin:       "#ef4444",
+  deleted:   "#dc2626",
+  error:     "#ef4444",
+  success:   "#22c55e",
+  duplicate: "#3b82f6",
+  archive:   "#f59e0b",
 };
 
-// Error toasts stay longer
-const DURATION: Record<ToastType, number> = {
-  vault: 3500, bin: 3500, deleted: 3500,
-  error: 5000, success: 3000, duplicate: 3000,
+/** How long the fuse burns before the toast dismisses itself. */
+export const DURATION: Record<ToastType, number> = {
+  vault: 3500, bin: 3500, deleted: 4000,
+  error: 6000, success: 3000, duplicate: 3000, archive: 5000,
 };
 
-function ToastItem({ toast, onRemove }: { toast: ToastMessage; onRemove: (id: number) => void }) {
-  useEffect(() => {
-    const timer = setTimeout(() => onRemove(toast.id), DURATION[toast.type]);
-    return () => clearTimeout(timer);
-  }, [toast.id, toast.type, onRemove]);
-
-  return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, x: 80, scale: 0.95 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 40, scale: 0.95, transition: { duration: 0.35, ease: "easeIn" } }}
-      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-      className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-sm text-white/90 font-medium cursor-pointer select-none max-w-xs ${COLORS[toast.type]}`}
-      onClick={() => onRemove(toast.id)}
-    >
-      {ICONS[toast.type]}
-      <span>{toast.message}</span>
-    </motion.div>
-  );
-}
-
+/**
+ * Presentational toast stack. One fixed stack for the whole app — the
+ * ToastProvider owns the state, this only paints it.
+ */
 export default function Toast({ toasts, onRemove }: ToastProps) {
+  const tokens = useThemeTokens();
+
   return (
-    <div className="fixed top-5 right-5 z-[9999] flex flex-col gap-2 items-end pointer-events-none">
-      <AnimatePresence mode="popLayout">
-        {toasts.map((t) => (
-          <div key={t.id} className="pointer-events-auto">
-            <ToastItem toast={t} onRemove={onRemove} />
-          </div>
-        ))}
-      </AnimatePresence>
+    <div className="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2 items-end pointer-events-none">
+      {toasts.map((t) => (
+        <div key={t.id} className="pointer-events-auto">
+          <SwipeToast
+            inline
+            open
+            title={t.message}
+            description={t.description}
+            icon={ICONS[t.type]}
+            actionLabel={t.actionLabel}
+            onAction={t.onAction}
+            onClose={() => onRemove(t.id)}
+            duration={t.duration ?? DURATION[t.type]}
+            fuse="bottom"
+            fuseColor={FUSE[t.type]}
+            background={tokens.panelBg}
+            color={tokens.ink}
+            width={356}
+            radius={12}
+            pauseOnHover
+          />
+        </div>
+      ))}
     </div>
   );
-}
-
-let _nextId = 1;
-
-export function useToast() {
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
-
-  const addToast = (type: ToastType, message: string) => {
-    const id = _nextId++;
-    setToasts((prev) => [...prev, { id, type, message }]);
-  };
-
-  const removeToast = (id: number) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
-
-  return { toasts, addToast, removeToast };
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { Pin, Trash2, RotateCcw, Lock, Unlock, Calendar, Copy, Download } from "lucide-react";
+import { Pin, Trash2, RotateCcw, Lock, Unlock, Calendar, Copy, Download, FolderInput, Check } from "lucide-react";
 import { motion } from "framer-motion";
+import { useState } from "react";
 
 export type NoteColor = "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "pink" | null;
 
@@ -14,6 +15,8 @@ interface Note {
   isPinned: boolean;
   isLocked: boolean;
   isDeleted: boolean;
+  isArchived?: boolean;
+  folderId?: string | null;
   updatedAt: string;
   createdAt?: string;
 }
@@ -27,7 +30,9 @@ interface NoteCardProps {
   onDeletePermanent?: (id: string) => void;
   onDuplicate?: (id: string) => void;
   onExport?: (id: string, format: "md" | "txt") => void;
-  view: "all" | "vault" | "bin";
+  onMoveToFolder?: (id: string, folderId: string | null) => void;
+  folders?: { id: string; name: string }[];
+  view: "all" | "vault" | "bin" | "archive" | "folder";
 }
 
 // Color accent map — border top + subtle background tint
@@ -63,8 +68,11 @@ function IconBtn({
 }
 
 export default function NoteCard({
-  note, onEdit, onPinToggle, onLockToggle, onDeleteToggle, onDeletePermanent, onDuplicate, onExport, view,
+  note, onEdit, onPinToggle, onLockToggle, onDeleteToggle, onDeletePermanent, onDuplicate, onExport,
+  onMoveToFolder, folders = [], view,
 }: NoteCardProps) {
+  const [moveOpen, setMoveOpen] = useState(false);
+  const currentFolder = note.folderId ?? null;
   const formattedDate = new Date(note.updatedAt).toLocaleDateString(undefined, {
     month: "short", day: "numeric", year: "numeric",
   });
@@ -96,6 +104,7 @@ export default function NoteCard({
   return (
     <motion.div
       layout
+      className="relative"
       initial={{ opacity: 0, scale: 0.92, y: 10 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.90, y: 15, transition: { duration: 0.2 } }}
@@ -222,6 +231,15 @@ export default function NoteCard({
                       <Copy size={13} />
                     </IconBtn>
                   )}
+                  {onMoveToFolder && folders.length > 0 && !note.isLocked && (
+                    <IconBtn
+                      label="Move to folder"
+                      onClick={() => setMoveOpen((v) => !v)}
+                      className="text-white/20 hover:text-accent hover:bg-accent-soft"
+                    >
+                      <FolderInput size={13} />
+                    </IconBtn>
+                  )}
                   {onDeleteToggle && (
                     <IconBtn
                       label="Move to recycle bin"
@@ -237,6 +255,37 @@ export default function NoteCard({
           </div>
         </div>
       </div>
+
+      {moveOpen && onMoveToFolder && (
+        <>
+          <div className="fixed inset-0 z-20" onClick={() => setMoveOpen(false)} />
+          <div
+            role="menu"
+            className="absolute right-2 bottom-14 z-30 glass-panel border border-white/10 rounded-xl p-1 min-w-[170px] max-h-56 overflow-y-auto shadow-xl"
+          >
+            <p className="px-3 py-1.5 text-[10px] uppercase tracking-widest text-white/25">Move to folder</p>
+            <button
+              role="menuitem"
+              onClick={() => { setMoveOpen(false); if (currentFolder !== null) onMoveToFolder(note.id, null); }}
+              className="w-full flex items-center gap-2 text-left px-3 py-2 rounded-lg text-xs font-medium text-white/60 hover:text-white hover:bg-white/5 transition-colors"
+            >
+              <span className="flex-1">No folder</span>
+              {currentFolder === null && <Check size={12} className="text-accent" />}
+            </button>
+            {folders.map((folder) => (
+              <button
+                key={folder.id}
+                role="menuitem"
+                onClick={() => { setMoveOpen(false); if (currentFolder !== folder.id) onMoveToFolder(note.id, folder.id); }}
+                className="w-full flex items-center gap-2 text-left px-3 py-2 rounded-lg text-xs font-medium text-white/60 hover:text-white hover:bg-white/5 transition-colors"
+              >
+                <span className="flex-1 truncate">{folder.name}</span>
+                {currentFolder === folder.id && <Check size={12} className="text-accent" />}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </motion.div>
   );
 }

@@ -18,6 +18,10 @@ export async function GET(request: Request) {
 
   const isDeleted = searchParams.get("trash") === "true";
   const isLocked = searchParams.get("vault") === "true";
+  // archived=true lists the archive; the default hides archived notes from every
+  // other view. The bin ignores the flag entirely — a binned note keeps its archive state.
+  const isArchived = searchParams.get("archived") === "true";
+  const folderFilter = searchParams.get("folder") || "";
   const rawSearch = searchParams.get("search") || "";
   const searchQuery = rawSearch.trim().slice(0, 200);
   const tagFilter = searchParams.get("tag") || "";
@@ -36,6 +40,8 @@ export async function GET(request: Request) {
         userId,
         isDeleted,
         isLocked,
+        ...(isDeleted ? {} : { isArchived }),
+        ...(folderFilter ? { folderId: folderFilter } : {}),
         AND: [
           // Text search (skipped for vault — content is encrypted)
           // Note: SQLite LIKE is case-insensitive for ASCII by default, so no mode needed
@@ -84,6 +90,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Note must have either a title or content" }, { status: 400 });
     }
 
+    // A note may only be filed into a folder the caller owns.
+    let folderId: string | null = null;
+    if (typeof body.folderId === "string" && body.folderId) {
+      const folder = await prisma.folder.findUnique({ where: { id: body.folderId } });
+      if (!folder || folder.userId !== userId) {
+        return NextResponse.json({ error: "Folder not found" }, { status: 400 });
+      }
+      folderId = folder.id;
+    }
+
     const note = await prisma.note.create({
       data: {
         title,
@@ -94,6 +110,7 @@ export async function POST(request: Request) {
         isPinned: isPinned === true,
         isLocked: isLocked === true,
         isDeleted: false,
+        folderId,
         userId,
       },
     });
