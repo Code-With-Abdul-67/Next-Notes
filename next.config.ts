@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // LAN dev access from the owner's Mac (dev only)
+  allowedDevOrigins: ["192.168.10.105", "notes.xbeast-dev.duckdns.org"],
+
   // Image optimization setup for Google Profile Pictures
   images: {
     remotePatterns: [
