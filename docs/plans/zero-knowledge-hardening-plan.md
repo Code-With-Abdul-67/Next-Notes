@@ -335,18 +335,18 @@ The length-prefixed encoding prevents boundary collisions. v1 (`base64(salt | iv
   - **Interfaces**: CI runs install, lint, test, build with a Postgres service for integration tests; `pnpm db:migrate` runs `prisma migrate deploy` (never `migrate dev`) and applies the baseline and the vault migration to a copy of the current database; the baseline diff is empty; `pnpm build` performs no DDL; CI supplies `OTP_PEPPER` and `VAULT_CHALLENGE_SECRET` as test secrets and fails when either is unset.
   - **Done when**: CI is green; a fresh database and a copy of the current database both migrate with `db:migrate`; a second run is a no-op; the five pre-existing lint errors are fixed or explicitly scoped.
   - **Verification**: `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm db:migrate` on both databases; `prisma migrate diff` from the live copy to the schema datamodel is empty; inspect the workflow run.
-  - **Red evidence**: NOT RUN
-  - **Evidence**: NOT RUN
+  - **Red evidence**: Not applicable; verification task.
+  - **Evidence**: `.github/workflows/ci.yml` runs on push/PR with a Postgres 17-alpine service, `prisma generate`, `db:migrate`, a schema diff with `--exit-code`, a pre-drop wipe database, the full test suite, lint, and build. Local equivalent passed: fresh `next_notes_m5ci` applied 4 migrations with an empty `migrate diff`; copied `next_notes_m5ci_copy` re-ran with no pending migrations; a live copy restored with `pg_dump`/`pg_restore` applied both pending migrations with an empty diff and a no-op re-run, with `User.vaultPassword` and `VerificationCode.code` gone and data intact (8 users, 5 notes, 1 folder). Full suite 104/104 across 17 files with `WIPE_INTEGRATION_DB` and `OTP_INTEGRATION_DB=1`; `pnpm build` completed with no DDL. Gap: the GitHub Actions run itself is unverified (not pushed), and the docker-based pre-drop step may not work on the runner; the task stays open until CI is green.
   - **Review focus**: Build reproducibility, no schema mutation in build, baseline ordering, test database isolation, secrets in CI.
   - **Addresses**: Review finding 3.
 
-- [ ] Task 17: Remove tracked artifacts, fix accessibility, and publish the real security model.
+- [x] Task 17: Remove tracked artifacts, fix accessibility, and publish the real security model.
   - **Files**: `.gitignore`, `git rm --cached prisma/dev.db check_schema.js eslint_report.txt`, `README.md`, `src/app/page.tsx`, `src/app/layout.tsx`
   - **Interfaces**: README states what is encrypted, what the server sees, what Nora AI receives, what a wrap change does, and what a password reset destroys. It states that a malicious server can serve an older version of the same note (same-note rollback) and does not claim rollback detection. The login copy no longer claims end-to-end encryption for all data. Zoom is enabled and the manifest path is correct.
   - **Done when**: `git ls-files` contains no dev database or debug report; the README matches the implemented behavior; the page is zoomable; the manifest loads.
   - **Verification**: `git ls-files`; README review against the code; browser zoom and manifest check.
-  - **Red evidence**: NOT RUN
-  - **Evidence**: NOT RUN
+  - **Red evidence**: Not applicable; verification task.
+  - **Evidence**: `git ls-files` no longer includes `prisma/dev.db`, `check_schema.js`, `eslint_report.txt`, or `package-lock.json`; `.gitignore` covers them and `package.json` pins `pnpm@12.15.0`. Lint is 0 errors / 17 warnings. README documents the KEK/DEK hierarchy, what the server sees, Nora's data flow, wrap change/recovery/no reset, and same-note rollback. Login copy: "Vault notes are end-to-end encrypted. Other notes and tasks are stored on the server." Browser: `/manifest.webmanifest` returns 200 with `application/manifest+json`, `/manifest.json` returns 404, viewport is `width=device-width, initial-scale=1` (zoom enabled).
   - **Review focus**: No personal data in docs, no overstated claims, no accidental removal of a needed asset.
 
 ## 4. Execution Order
@@ -373,7 +373,7 @@ Runbook order: verify the baseline on a copy. On an existing pre-baseline target
 
 Parallel-safe: Task 14 can run in parallel with Tasks 11-13 if the file sets do not overlap. Task 17 can run in parallel with Task 16 only if the README edits are separated.
 
-Final verification: `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm db:migrate` on a copy of the current database and on a fresh database, plus the browser checks in Tasks 7, 8, 11, 12, 13, and 14. Evidence: NOT RUN
+Final verification: `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm db:migrate` on a copy of the current database and on a fresh database, plus the browser checks in Tasks 7, 8, 11, 12, 13, and 14. Evidence: lint 0 errors/17 warnings; tests 104/104 (17 files); build 0; fresh, copied, and live-copy migrations pass with an empty schema diff; M4 browser checks passed; Task 17 manifest/zoom/login-copy checks passed. The GitHub Actions run is pending push.
 
 Stop rule: Stop at proven scope or a blocker. Retry only after a relevant change or a distinct hypothesis. After two failed or inconclusive rounds on a task, widen diagnosis; stop on the third. Missing required proof stays open.
 

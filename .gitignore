@@ -41,3 +41,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local database and debug artifacts
+/prisma/dev.db
+/check_schema.js
+/eslint_report.txt
+
+# npm lockfile is not used; pnpm-lock.yaml is the source of truth
+/package-lock.json

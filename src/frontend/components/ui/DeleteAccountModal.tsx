@@ -32,7 +32,9 @@ export default function DeleteAccountModal({
   const [confirmText, setConfirmText] = useState("");
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  // Reset everything when modal opens
+  // Reset everything when modal opens. The modal owns its local form state,
+  // and these resets must run on open rather than after a user event.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (isOpen) {
       setStep("otp");
@@ -46,10 +48,12 @@ export default function DeleteAccountModal({
       setIsVerifying(false);
     }
   }, [isOpen]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Countdown timer — starts after code is sent
   useEffect(() => {
     if (!codeSent || isExpired) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (timeLeft <= 0) { setIsExpired(true); return; }
     const t = setTimeout(() => setTimeLeft((v) => v - 1), 1000);
     return () => clearTimeout(t);
@@ -317,7 +321,7 @@ export default function DeleteAccountModal({
                   </motion.div>
 
                   <div className="space-y-2 max-w-xs">
-                    <h2 className="text-lg font-bold text-white">We're sad to see you go</h2>
+                    <h2 className="text-lg font-bold text-white">We are sad to see you go</h2>
                     <p className="text-sm text-white/50 leading-relaxed">
                       Your account and all data have been permanently deleted. We hope our paths cross again someday. Take care.
                     </p>

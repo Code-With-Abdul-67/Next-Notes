@@ -297,11 +297,19 @@ export default function Dashboard() {
 
   // Fetch deleted todos when entering bin view
   useEffect(() => {
-    if (currentView !== "bin") { setDeletedTodos([]); return; }
+    if (currentView !== "bin") return;
+    let cancelled = false;
     fetch("/api/todos?trash=true")
       .then((r) => r.json())
-      .then((data) => setDeletedTodos(Array.isArray(data) ? data : []))
-      .catch(() => setDeletedTodos([]));
+      .then((data) => {
+        if (!cancelled) setDeletedTodos(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setDeletedTodos([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [currentView]);
 
   const handleRestoreTodo = async (id: string) => {
@@ -637,6 +645,7 @@ export default function Dashboard() {
     setVaultSearchQuery("");
     setActiveFolderId(null);
     setFolderToDelete(null);
+    if (view !== "bin") setDeletedTodos([]);
   }
 
   const createFolder = async (name: string) => {
