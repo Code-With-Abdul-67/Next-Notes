@@ -58,7 +58,7 @@ interface SettingsModalProps {
     name?: string | null;
     email?: string | null;
   };
-  hasVaultPassword: boolean;
+  hasVault: boolean;
   onDeleteVault: () => void;
   onDeleteAccount?: () => void;
   onUpdateUserName?: (name: string) => void;
@@ -68,7 +68,7 @@ export default function SettingsModal({
   isOpen,
   onClose,
   user,
-  hasVaultPassword,
+  hasVault,
   onDeleteVault,
   onDeleteAccount,
   onUpdateUserName,
@@ -380,13 +380,13 @@ export default function SettingsModal({
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-amber-300/90">Secret Vault</p>
                             <p className="text-[11px] text-white/40 truncate">
-                              {hasVaultPassword
-                                ? "Master password set — delete to wipe vault"
-                                : "No vault password configured"}
+                              {hasVault
+                                ? "Vault active. Delete to wipe vault"
+                                : "No vault configured"}
                             </p>
                           </div>
                         </div>
-                        {hasVaultPassword ? (
+                        {hasVault ? (
                           <button
                             onClick={() => { onClose(); onDeleteVault(); }}
                             className="shrink-0 px-2.5 h-7 rounded-lg text-[11px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 transition-all"

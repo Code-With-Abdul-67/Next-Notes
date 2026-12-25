@@ -2,10 +2,16 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/backend/lib/auth";
 import { prisma } from "@/backend/lib/prisma";
-
-const MAX_TITLE_LENGTH = 500;
-const MAX_CONTENT_LENGTH = 100_000;
-const VALID_COLORS = new Set(["red", "orange", "yellow", "green", "blue", "purple", "pink"]);
+import { consumeOtp, OtpError } from "@/backend/lib/otp";
+import {
+  FolderAccessError,
+  MAX_CONTENT_LENGTH,
+  MAX_TITLE_LENGTH,
+  NoteValidationError,
+  normalizeEncryptedData,
+  validateNoteRecord,
+  VALID_COLORS,
+} from "@/backend/lib/notes";
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions);
@@ -28,25 +34,9 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     }
 
     const body = await request.json();
-    const { isPinned, isDeleted, isLocked, encryptedData } = body;
+    const { isPinned, isDeleted } = body;
 
-    // folderId: undefined = unchanged, null = unfile, string = must be an owned folder
-    let folderId = note.folderId;
-    if (body.folderId !== undefined) {
-      if (body.folderId === null || body.folderId === "") {
-        folderId = null;
-      } else if (typeof body.folderId === "string") {
-        const folder = await prisma.folder.findUnique({ where: { id: body.folderId } });
-        if (!folder || folder.userId !== userId) {
-          return NextResponse.json({ error: "Folder not found" }, { status: 404 });
-        }
-        folderId = folder.id;
-      } else {
-        return NextResponse.json({ error: "Invalid folder" }, { status: 400 });
-      }
-    }
 
-    // Sanitize string fields
     const title = typeof body.title === "string"
       ? body.title.slice(0, MAX_TITLE_LENGTH)
       : note.title;
@@ -59,27 +49,58 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     const tags = typeof body.tags === "string"
       ? body.tags.slice(0, 500)
       : note.tags;
+    const nextLocked = body.isLocked !== undefined ? body.isLocked === true : note.isLocked;
+    const encryptedData = normalizeEncryptedData(body.encryptedData, note.encryptedData);
+    const folderId =
+      body.folderId !== undefined
+        ? (typeof body.folderId === "string" && body.folderId ? body.folderId : null)
+        : note.folderId;
 
-    const updatedNote = await prisma.note.update({
-      where: { id },
-      data: {
-        title: body.title !== undefined ? title : note.title,
-        content: body.content !== undefined ? content : note.content,
-        encryptedData: encryptedData !== undefined
-          ? (typeof encryptedData === "string" ? encryptedData : null)
-          : note.encryptedData,
-        isPinned: isPinned !== undefined ? isPinned === true : note.isPinned,
-        isDeleted: isDeleted !== undefined ? isDeleted === true : note.isDeleted,
-        isLocked: isLocked !== undefined ? isLocked === true : note.isLocked,
-        isArchived: body.isArchived !== undefined ? body.isArchived === true : note.isArchived,
-        folderId,
-        color,
-        tags: body.tags !== undefined ? tags : note.tags,
-      },
+    validateNoteRecord({ title, content, tags, encryptedData, isLocked: nextLocked });
+
+    const updatedNote = await prisma.$transaction(async (tx) => {
+      if (folderId) {
+        const folder = await tx.folder.findUnique({
+          where: { id: folderId },
+          select: { userId: true, encryptedName: true },
+        });
+        if (!folder || folder.userId !== userId) {
+          throw new FolderAccessError();
+        }
+        if (nextLocked && !folder.encryptedName) {
+          throw new NoteValidationError("A locked note needs a vault folder.");
+        }
+        if (!nextLocked && folder.encryptedName) {
+          throw new NoteValidationError("A plaintext note cannot use a vault folder.");
+        }
+      }
+
+      return tx.note.update({
+        where: { id },
+        data: {
+          title,
+          content,
+          encryptedData,
+          isPinned: isPinned !== undefined ? isPinned === true : note.isPinned,
+          isDeleted: isDeleted !== undefined ? isDeleted === true : note.isDeleted,
+          isLocked: nextLocked,
+          isArchived:
+            body.isArchived !== undefined ? body.isArchived === true : note.isArchived,
+          color,
+          tags,
+          folderId,
+        },
+      });
     });
 
     return NextResponse.json(updatedNote);
   } catch (error) {
+    if (error instanceof FolderAccessError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof NoteValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("Error updating note:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
@@ -87,11 +108,12 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions);
-  if (!session || !session.user) {
+  if (!session || !session.user || !session.user.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const userId = (session.user as { id: string }).id as string;
+  const email = session.user.email;
   const { id } = await context.params;
 
   if (!id || typeof id !== "string") {
@@ -110,9 +132,35 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
       return NextResponse.json({ error: "Note must be in the recycle bin before permanent deletion" }, { status: 403 });
     }
 
+    const body = await request.json().catch(() => null);
+    const data = body as Record<string, unknown> | null;
+
+    if (data?.confirm === "DELETE_VAULT") {
+      return NextResponse.json({ error: "Use the vault deletion flow." }, { status: 400 });
+    }
+
+    if (note.isLocked) {
+      if (data?.confirm === undefined) {
+        return NextResponse.json({ error: "A deletion code is required." }, { status: 409 });
+      }
+      if (data.confirm !== "DELETE_NOTE") {
+        return NextResponse.json({ error: "Type DELETE_NOTE to confirm." }, { status: 400 });
+      }
+      if (typeof data.code !== "string" || !/^\d{6}$/.test(data.code)) {
+        return NextResponse.json({ error: "A 6-digit code is required." }, { status: 400 });
+      }
+      const ok = await consumeOtp(email, "note_delete", data.code);
+      if (!ok) {
+        return NextResponse.json({ error: "Invalid or expired code." }, { status: 403 });
+      }
+    }
+
     await prisma.note.delete({ where: { id } });
     return NextResponse.json({ message: "Note deleted permanently" });
   } catch (error) {
+    if (error instanceof OtpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error deleting note:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }

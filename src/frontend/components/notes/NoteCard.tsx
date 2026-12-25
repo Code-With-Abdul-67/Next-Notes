@@ -1,6 +1,6 @@
 "use client";
 
-import { Pin, Trash2, Lock, Unlock, Calendar, Copy, Download, Check, MoreHorizontal } from "lucide-react";
+import { Pin, Trash2, Lock, Unlock, Calendar, Copy, Download, Folder as FolderIcon, Check, MoreHorizontal } from "lucide-react";
 import { motion } from "framer-motion";
 import { useState } from "react";
 import HoldToDelete from "@/frontend/components/ui/HoldToDelete";
@@ -33,6 +33,7 @@ interface NoteCardProps {
   onDeletePermanent?: (id: string) => void;
   onDuplicate?: (id: string) => void;
   onExport?: (id: string, format: "md" | "txt") => void;
+  folderName?: string;
   onMoveToFolder?: (id: string, folderId: string | null) => void;
   folders?: { id: string; name: string }[];
   onArchive?: (note: Note) => void;
@@ -76,7 +77,7 @@ function IconBtn({
 
 export default function NoteCard({
   note, onEdit, onPinToggle, onLockToggle, onDeleteToggle, onDeletePermanent, onDuplicate, onExport,
-  onMoveToFolder, folders = [], onArchive, onUnarchive, onArchiveSettled, view,
+  folderName, onMoveToFolder, folders = [], onArchive, onUnarchive, onArchiveSettled, view,
 }: NoteCardProps) {
   const tokens = useThemeTokens();
   const [moveOpen, setMoveOpen] = useState(false);
@@ -108,6 +109,13 @@ export default function NoteCard({
 
   const colorStyle = note.color ? COLOR_STYLES[note.color] : null;
   const noteTags = note.tags ? note.tags.split(",").filter(Boolean) : [];
+  const isEncryptedPlaceholder = view === "bin" && note.isLocked;
+  const displayTitle = isEncryptedPlaceholder
+    ? "Encrypted vault note"
+    : note.title || "Untitled Note";
+  const displayPreview = isEncryptedPlaceholder
+    ? "Encrypted content stays in the vault."
+    : contentPreview;
 
   return (
     <motion.div
@@ -132,7 +140,7 @@ export default function NoteCard({
                 <span className={`shrink-0 w-2 h-2 rounded-full ${colorStyle.dot}`} />
               )}
               <h4 className="font-bold text-white text-base line-clamp-1">
-                {note.title || "Untitled Note"}
+                {displayTitle}
               </h4>
             </div>
             <div className="flex items-center gap-0.5 shrink-0">
@@ -158,7 +166,7 @@ export default function NoteCard({
           </div>
 
           {/* Tags */}
-          {noteTags.length > 0 && (
+          {!isEncryptedPlaceholder && noteTags.length > 0 && (
             <div className="flex flex-wrap gap-1 px-4 pb-1" onClick={(e) => e.stopPropagation()}>
               {noteTags.slice(0, 3).map((tag) => (
                 <span
@@ -174,9 +182,16 @@ export default function NoteCard({
             </div>
           )}
 
+          {folderName && !isEncryptedPlaceholder && view !== "bin" && (
+            <div className="flex items-center gap-1 px-4 pb-1 text-[10px] text-white/30">
+              <FolderIcon size={10} />
+              <span className="truncate">{folderName}</span>
+            </div>
+          )}
+
           {/* Body — plain text preview (stripped markdown) */}
           <p className="text-white/60 text-xs leading-relaxed overflow-hidden whitespace-pre-line px-4 py-1 flex-1 [display:-webkit-box] [-webkit-line-clamp:4] [-webkit-box-orient:vertical]">
-            {contentPreview}
+            {displayPreview}
           </p>
 
           {/* Footer — the bin gets its own two-row layout: hold-to-delete needs the width */}

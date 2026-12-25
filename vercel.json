@@ -1,4 +1,4 @@
 {
-  "buildCommand": "prisma generate && node scripts/migrate.mjs && next build",
+  "buildCommand": "prisma generate && next build",
   "framework": "nextjs"
 }

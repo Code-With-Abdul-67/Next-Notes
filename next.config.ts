@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Single page-data worker: the default pool segfaults on Node 26 here
+  experimental: {
+    cpus: 1,
+  },
+
   // LAN dev access from the owner's Mac (dev only)
   allowedDevOrigins: ["192.168.10.105", "notes.xbeast-dev.duckdns.org"],
 
@@ -31,6 +36,14 @@ const nextConfig: NextConfig = {
           {
             key: "Referrer-Policy",
             value: "strict-origin-when-cross-origin",
+          },
+          {
+            key: "Strict-Transport-Security",
+            value: "max-age=63072000; includeSubDomains; preload",
+          },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
           },
         ],
       },

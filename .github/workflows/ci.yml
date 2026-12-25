@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: ["xbeast", "main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: next_notes_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d next_notes_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/next_notes_ci?schema=public
+      WIPE_INTEGRATION_DB: postgresql://postgres:postgres@127.0.0.1:5432/next_notes_wipe_ci?schema=public
+      OTP_INTEGRATION_DB: "1"
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: ci-only-nextauth-secret-not-for-production
+      OTP_PEPPER: ci-only-otp-pepper-not-for-production
+      VAULT_CHALLENGE_SECRET: ci-only-vault-challenge-not-for-production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm exec prisma generate
+
+      - name: Migrate fresh database
+        run: pnpm db:migrate
+
+      - name: Baseline and no-DDL checks
+        run: |
+          test -s prisma/migrations/20261223200000_baseline/migration.sql
+          ! grep -q 'CREATE TABLE "Vault"' prisma/migrations/20261223200000_baseline/migration.sql
+          ! grep -REq 'db push|migrate dev|accept-data-loss' package.json scripts/*
+
+      - name: Schema matches migrations
+        run: pnpm exec prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+
+      - name: Prepare pre-drop wipe database
+        run: |
+          docker run --rm --network host -e PGPASSWORD=postgres postgres:17-alpine \
+            createdb -h 127.0.0.1 -U postgres next_notes_wipe_ci
+          DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/next_notes_wipe_ci?schema=public" \
+            pnpm exec prisma db execute --file prisma/migrations/20261223200000_baseline/migration.sql --schema prisma/schema.prisma
+          DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/next_notes_wipe_ci?schema=public" \
+            pnpm exec prisma migrate resolve --applied 20261223200000_baseline
+          DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/next_notes_wipe_ci?schema=public" \
+            pnpm exec prisma db execute --file prisma/migrations/20261223200100_vault_folders/migration.sql --schema prisma/schema.prisma
+          DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/next_notes_wipe_ci?schema=public" \
+            pnpm exec prisma migrate resolve --applied 20261223200100_vault_folders
+
+      - name: Test
+        run: pnpm test
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Build
+        run: pnpm build
+
+      - name: Migrate a copied database
+        run: |
+          docker run --rm --network host -e PGPASSWORD=postgres postgres:17-alpine \
+            createdb -h 127.0.0.1 -U postgres next_notes_ci_copy
+          docker run --rm --network host -e PGPASSWORD=postgres -v /tmp:/tmp postgres:17-alpine \
+            pg_dump -h 127.0.0.1 -U postgres -d next_notes_ci -Fc -f /tmp/next_notes_ci.dump
+          docker run --rm --network host -e PGPASSWORD=postgres -v /tmp:/tmp postgres:17-alpine \
+            pg_restore -h 127.0.0.1 -U postgres -d next_notes_ci_copy /tmp/next_notes_ci.dump
+          DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/next_notes_ci_copy?schema=public" pnpm db:migrate
+          DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/next_notes_ci_copy?schema=public" pnpm db:migrate

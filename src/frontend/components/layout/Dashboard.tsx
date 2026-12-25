@@ -6,12 +6,13 @@ import { useIsMac } from "@/frontend/lib/useIsMac";
 
 import { Input } from "@nextui-org/react";
 import CustomSpinner from "@/frontend/components/ui/CustomSpinner";
-import { Search, FileText, Trash2, Lock, Plus, LockKeyhole, ArrowUpDown, Tag, X, CheckSquare, Bot, Archive, FolderPlus, MoreHorizontal, Pencil, Folder } from "lucide-react";
+import { Search, FileText, Trash2, Lock, Trash, Plus, LockKeyhole, KeyRound, ArrowUpDown, Tag, X, CheckSquare, Bot, Archive, FolderPlus, MoreHorizontal, Pencil, Folder } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import Sidebar from "@/frontend/components/layout/Sidebar";
 import NoteCard from "@/frontend/components/notes/NoteCard";
 import type { NoteColor } from "@/frontend/components/notes/NoteCard";
 import NoteEditorModal from "@/frontend/components/notes/NoteEditorModal";
+import BinDeleteModal from "@/frontend/components/notes/BinDeleteModal";
 import VaultLock from "@/frontend/components/vault/VaultLock";
 import VaultUnlockModal from "@/frontend/components/vault/VaultUnlockModal";
 import InstallPrompt from "@/frontend/components/layout/InstallPrompt";
@@ -26,10 +27,17 @@ import SettingsModal from "@/frontend/components/ui/SettingsModal";
 import DeleteAccountModal from "@/frontend/components/ui/DeleteAccountModal";
 import TodoList from "@/frontend/components/todos/TodoList";
 import NoraSection from "@/frontend/components/nora/NoraSection";
+import { useVault } from "@/frontend/lib/vault/useVault";
+import { decryptNoteV2, encryptNoteV2 } from "@/frontend/lib/vault/note";
+import { decryptFolderName, encryptFolderName } from "@/frontend/lib/vault/folder";
+import RecoveryKeyModal from "@/frontend/components/vault/RecoveryKeyModal";
+import ChangeVaultPasswordModal from "@/frontend/components/vault/ChangeVaultPasswordModal";
+import VaultDeleteModal from "@/frontend/components/vault/VaultDeleteModal";
 import FolderTile from "@/frontend/components/folders/FolderTile";
 import FolderDialog from "@/frontend/components/folders/FolderDialog";
-import { encryptNote, decryptNote } from "@/frontend/lib/crypto";
 import type { FolderSummary, View } from "@/frontend/lib/views";
+
+type DashboardFolder = FolderSummary & { encryptedName?: string | null };
 
 type SortOption = "updated" | "created" | "title";
 
@@ -49,13 +57,24 @@ interface Note {
   createdAt?: string;
 }
 
+interface FolderRecord {
+  id: string;
+  name: string;
+  encryptedName?: string | null;
+  color?: string | null;
+  isArchived?: boolean;
+  noteCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export default function Dashboard() {
   const { data: session, update: updateSession } = useSession();
   const isMac = useIsMac();
   const [currentView, setCurrentView] = useState<View>("all");
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
-  const [folders, setFolders] = useState<FolderSummary[]>([]);
-  const [archivedFolders, setArchivedFolders] = useState<FolderSummary[]>([]);
+  const [folders, setFolders] = useState<DashboardFolder[]>([]);
+  const [archivedFolders, setArchivedFolders] = useState<DashboardFolder[]>([]);
   const [folderDialog, setFolderDialog] = useState<{ mode: "create" | "rename"; id?: string; name: string } | null>(null);
   const [folderHeaderMenuOpen, setFolderHeaderMenuOpen] = useState(false);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -65,6 +84,7 @@ export default function Dashboard() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [vaultSearchQuery, setVaultSearchQuery] = useState("");
+  const [folderNames, setFolderNames] = useState<Record<string, string>>({});
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [userName, setUserName] = useState<string>("");
 
@@ -87,16 +107,23 @@ export default function Dashboard() {
 
 
   // Vault
-  const [vaultUnlocked, setVaultUnlocked] = useState(false);
-  const [hasVaultPassword, setHasVaultPassword] = useState(false);
-  const [vaultChecked, setVaultChecked] = useState(false);
-  const vaultPasswordRef = useRef<string | null>(null);
+  const {
+    state: vaultState,
+    metadata: vaultMetadata,
+    dek,
+    previousWrapWarning,
+    lock,
+    revokePreviousWrap,
+    refresh: refreshVault,
+  } = useVault();
+  const vaultUnlocked = vaultState === "unlocked";
+  const hasVault = vaultMetadata !== null;
+  const vaultChecked = vaultState !== "loading";
   const [vaultUnlockModalOpen, setVaultUnlockModalOpen] = useState(false);
-  const pendingVaultLockRef = useRef<{ id: string; title: string; content: string } | null>(null);
-
-  const setVaultPasswordSync = (pwd: string | null) => {
-    vaultPasswordRef.current = pwd;
-  };
+  const pendingVaultLockRef = useRef<{ id: string; title: string; content: string; tags: string } | null>(null);
+  const [recoveryKeyToShow, setRecoveryKeyToShow] = useState<string | null>(null);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [deleteVaultOpen, setDeleteVaultOpen] = useState(false);
 
   const { addToast } = useToast();
 
@@ -104,12 +131,13 @@ export default function Dashboard() {
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
 
   const [confirmAction, setConfirmAction] = useState<{
-    type: "vault" | "unlock" | "bin" | "delete" | "deleteVault" | "emptyBin";
+    type: "vault" | "unlock" | "bin" | "delete" | "deleteVault";
     id: string;
     currentVal?: boolean;
   } | null>(null);
 
   const [lockVaultConfirm, setLockVaultConfirm] = useState(false);
+  const [binOtp, setBinOtp] = useState<{ mode: "note" | "bin"; noteId?: string; lockedCount?: number } | null>(null);
   const [sortOption, setSortOption] = useState<SortOption>("updated");
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -150,30 +178,14 @@ export default function Dashboard() {
   const userId = (session?.user as { id?: string })?.id as string | undefined;
 
   useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    const checkVault = async () => {
-      try {
-        const res = await fetch("/api/vault/status");
-        if (res.status === 401) return;
-        if (!res.ok) {
-          if (!cancelled) { setHasVaultPassword(false); setVaultChecked(true); }
-          return;
-        }
-        const data = await res.json();
-        if (!cancelled) {
-          setHasVaultPassword(data.hasVaultPassword === true);
-          setVaultChecked(true);
-        }
-      } catch {
-        if (!cancelled) { setHasVaultPassword(false); setVaultChecked(true); }
-      }
-    };
-    checkVault();
-    return () => { cancelled = true; };
-  }, [userId]);
+    try {
+      localStorage.removeItem("note-editor-draft");
+      localStorage.removeItem("note-editor-draft:anon");
+    } catch { /* noop */ }
+  }, []);
 
   const fetchNotes = useCallback(async (silent = false) => {
+    if (currentView === "vault" && !vaultUnlocked) return;
     if (!silent) setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -181,6 +193,7 @@ export default function Dashboard() {
       if (currentView === "vault") params.set("vault", "true");
       if (currentView === "archive") params.set("archived", "true");
       if (currentView === "folder" && activeFolderId) params.set("folder", activeFolderId);
+      if (currentView === "vault" && activeFolderId) params.set("folder", activeFolderId);
       // Server-side search only for non-vault views
       if (debouncedQuery && currentView !== "vault") params.set("search", debouncedQuery);
       // Server-side tag filter for non-vault views
@@ -193,15 +206,34 @@ export default function Dashboard() {
       }
       const data: Note[] = await res.json();
 
-      if (currentView === "vault" && vaultPasswordRef.current) {
+      if (currentView === "vault" && dek && userId) {
         const decrypted = await Promise.all(
           data.map(async (note) => {
-            if (note.isLocked && note.encryptedData) {
+            if (note.isLocked) {
+              if (!note.encryptedData) {
+                // A hostile or stale server must not get a plaintext fallback.
+                return {
+                  ...note,
+                  title: "Encrypted vault note",
+                  content: "This note has no decryptable ciphertext.",
+                  tags: "",
+                };
+              }
               try {
-                const { title, content } = await decryptNote(note.encryptedData, vaultPasswordRef.current!);
-                return { ...note, title, content };
+                const { title, content, tags } = await decryptNoteV2(
+                  dek,
+                  userId,
+                  note.id,
+                  note.encryptedData
+                );
+                return { ...note, title, content, tags };
               } catch {
-                return { ...note, title: "⚠️ Decryption failed", content: "" };
+                return {
+                  ...note,
+                  title: "Encrypted vault note",
+                  content: "Decryption failed.",
+                  tags: "",
+                };
               }
             }
             return note;
@@ -217,44 +249,104 @@ export default function Dashboard() {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentView, debouncedQuery, activeTag, activeFolderId]);
+  }, [currentView, debouncedQuery, activeTag, activeFolderId, dek, userId, vaultUnlocked]);
 
   const fetchFolders = useCallback(async () => {
     try {
       const res = await fetch("/api/folders");
       if (!res.ok) return;
-      const data = await res.json();
-      setFolders(Array.isArray(data) ? data : []);
+      const data: FolderRecord[] = await res.json();
+      const visible = data.filter((folder) =>
+        currentView === "vault" ? !!folder.encryptedName : !folder.encryptedName
+      );
+      const mapped = await Promise.all(
+        visible.map(async (folder) => {
+          let name = folder.name;
+          if (folder.encryptedName) {
+            if (currentView === "vault" && dek && userId) {
+              try {
+                name = await decryptFolderName(dek, userId, folder.id, folder.encryptedName);
+              } catch {
+                name = "Encrypted folder";
+              }
+            } else {
+              name = "Encrypted folder";
+            }
+          }
+          return {
+            id: folder.id,
+            name,
+            color: folder.color ?? null,
+            encryptedName: folder.encryptedName ?? null,
+            isArchived: folder.isArchived ?? false,
+            noteCount: folder.noteCount ?? 0,
+            createdAt: folder.createdAt ?? "",
+            updatedAt: folder.updatedAt ?? "",
+          };
+        })
+      );
+      setFolders(mapped);
+      setFolderNames(Object.fromEntries(mapped.map((folder) => [folder.id, folder.name])));
     } catch {
-      /* a folder list failure must not break the note list */
+      /* folder list is non-critical */
     }
-  }, []);
+  }, [currentView, dek, userId]);
 
   const fetchArchivedFolders = useCallback(async () => {
     try {
       const res = await fetch("/api/folders?archived=true");
       if (!res.ok) return;
-      const data = await res.json();
-      setArchivedFolders(Array.isArray(data) ? data : []);
+      const data: FolderRecord[] = await res.json();
+      const mapped = await Promise.all(
+        data.map(async (folder) => {
+          let name = folder.name;
+          if (folder.encryptedName && dek && userId) {
+            try {
+              name = await decryptFolderName(dek, userId, folder.id, folder.encryptedName);
+            } catch {
+              name = "Encrypted folder";
+            }
+          }
+          return {
+            id: folder.id,
+            name,
+            color: folder.color ?? null,
+            encryptedName: folder.encryptedName ?? null,
+            isArchived: true,
+            noteCount: folder.noteCount ?? 0,
+            createdAt: folder.createdAt ?? "",
+            updatedAt: folder.updatedAt ?? "",
+          };
+        })
+      );
+      setArchivedFolders(mapped);
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [dek, userId]);
 
   useEffect(() => {
     if (!userId) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchFolders();
-    if (currentView === "archive") fetchArchivedFolders();
+    void fetchFolders();
+    if (currentView === "archive") void fetchArchivedFolders();
   }, [userId, currentView, fetchFolders, fetchArchivedFolders]);
 
   // Fetch deleted todos when entering bin view
   useEffect(() => {
-    if (currentView !== "bin") { setDeletedTodos([]); return; }
+    if (currentView !== "bin") return;
+    let cancelled = false;
     fetch("/api/todos?trash=true")
       .then((r) => r.json())
-      .then((data) => setDeletedTodos(Array.isArray(data) ? data : []))
-      .catch(() => setDeletedTodos([]));
+      .then((data) => {
+        if (!cancelled) setDeletedTodos(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setDeletedTodos([]);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [currentView]);
 
   const handleRestoreTodo = async (id: string) => {
@@ -286,35 +378,29 @@ export default function Dashboard() {
     isLocked: boolean,
     color: NoteColor,
     tags: string,
-    folderId?: string | null
+    folderId: string | null
   ) => {
     setIsSaving(true);
     try {
-      const pwd = vaultPasswordRef.current;
+      const noteId = id ?? crypto.randomUUID();
       let encryptedData: string | null = null;
       let storedTitle = title;
       let storedContent = content;
+      let storedTags = tags;
 
-      if (isLocked && pwd) {
-        encryptedData = await encryptNote(title, content, pwd);
+      if (isLocked) {
+        if (!dek || !userId) {
+          addToast("error", "Vault is locked. Cannot save encrypted note.");
+          setIsSaving(false);
+          return;
+        }
+        encryptedData = await encryptNoteV2(dek, userId, noteId, { title, content, tags });
         storedTitle = "";
         storedContent = "";
-      } else if (isLocked && !pwd) {
-        addToast("error", "Vault is locked. Cannot save encrypted note.");
-        setIsSaving(false);
-        return;
+        storedTags = "";
       }
 
-      const payload = {
-        title: storedTitle,
-        content: storedContent,
-        encryptedData,
-        isPinned,
-        isLocked,
-        color,
-        tags,
-        ...(folderId !== undefined ? { folderId } : {}),
-      };
+      const payload = { id: noteId, title: storedTitle, content: storedContent, encryptedData, isPinned, isLocked, color, tags: storedTags, folderId };
       const res = await fetch(id ? `/api/notes/${id}` : "/api/notes", {
         method: id ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -333,12 +419,13 @@ export default function Dashboard() {
             n.id === id
               ? {
                   ...n,
-                  title: saved.title ?? storedTitle,
-                  content: saved.content ?? storedContent,
+                  title: isLocked ? title : (saved.title ?? storedTitle),
+                  content: isLocked ? content : (saved.content ?? storedContent),
                   isPinned: saved.isPinned ?? isPinned,
                   isLocked: saved.isLocked ?? isLocked,
                   color: saved.color ?? color,
-                  tags: saved.tags ?? tags,
+                  tags: isLocked ? tags : (saved.tags ?? tags),
+                  folderId: saved.folderId ?? folderId,
                   updatedAt: saved.updatedAt ?? n.updatedAt,
                 }
               : n
@@ -372,49 +459,49 @@ export default function Dashboard() {
   const executeLockToggle = async (id: string, currentVal: boolean) => {
     try {
       const movingToVault = !currentVal;
-      const pwd = vaultPasswordRef.current;
+      const note = notes.find((n) => n.id === id);
 
-      if (movingToVault && pwd) {
-        const note = notes.find((n) => n.id === id);
-        if (note) {
-          const encryptedData = await encryptNote(note.title, note.content, pwd);
-          const res = await fetch(`/api/notes/${id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ title: "", content: "", encryptedData, isLocked: true }),
-          });
-          if (!res.ok) { addToast("error", "Failed to move note to vault"); return; }
-          fetchNotes();
-          return;
-        }
+      if (movingToVault) {
+        if (!dek || !userId) { addToast("error", "Vault is locked"); return; }
+        if (!note) return;
+        const encryptedData = await encryptNoteV2(dek, userId, note.id, {
+          title: note.title,
+          content: note.content,
+          tags: note.tags ?? "",
+        });
+        const res = await fetch(`/api/notes/${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: "",
+            content: "",
+            tags: "",
+            encryptedData,
+            isLocked: true,
+            folderId: null,
+          }),
+        });
+        if (!res.ok) { addToast("error", "Failed to move note to vault"); return; }
+        fetchNotes();
+        return;
       }
 
-      if (!movingToVault) {
-        const note = notes.find((n) => n.id === id);
-        if (note && pwd && note.encryptedData) {
-          try {
-            const { title, content } = await decryptNote(note.encryptedData, pwd);
-            const res = await fetch(`/api/notes/${id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ title, content, encryptedData: null, isLocked: false }),
-            });
-            if (!res.ok) { addToast("error", "Failed to remove note from vault"); return; }
-            fetchNotes();
-            return;
-          } catch {
-            addToast("error", "Failed to decrypt note");
-            return;
-          }
-        }
+      if (!note || !note.encryptedData || !dek || !userId) {
+        addToast("error", "Vault is locked");
+        return;
       }
-
-      if (movingToVault) { addToast("error", "Vault is locked"); return; }
-      await fetch(`/api/notes/${id}`, {
+      const { title, content, tags } = await decryptNoteV2(
+        dek,
+        userId,
+        note.id,
+        note.encryptedData
+      );
+      const res = await fetch(`/api/notes/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isLocked: false }),
+        body: JSON.stringify({ title, content, tags, encryptedData: null, isLocked: false, folderId: null }),
       });
+      if (!res.ok) { addToast("error", "Failed to remove note from vault"); return; }
       fetchNotes();
     } catch {
       addToast("error", "Failed to update note");
@@ -423,10 +510,10 @@ export default function Dashboard() {
 
   const handleLockToggle = (id: string, currentVal: boolean) => {
     if (!currentVal) {
-      if (!hasVaultPassword) { handleViewChange("vault"); return; }
-      if (!vaultPasswordRef.current) {
+      if (!hasVault) { handleViewChange("vault"); return; }
+      if (!vaultUnlocked) {
         const note = notes.find((n) => n.id === id);
-        if (note) pendingVaultLockRef.current = { id: note.id, title: note.title, content: note.content };
+        if (note) pendingVaultLockRef.current = { id: note.id, title: note.title, content: note.content, tags: note.tags ?? "" };
         setVaultUnlockModalOpen(true);
         return;
       }
@@ -443,23 +530,11 @@ export default function Dashboard() {
       const isVaultNote = note?.isLocked ?? false;
 
       if (movingToBin && isVaultNote) {
-        const pwd = vaultPasswordRef.current;
-        if (pwd && note?.encryptedData) {
-          try {
-            const { title, content } = await decryptNote(note.encryptedData, pwd);
-            await fetch(`/api/notes/${id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ title, content, encryptedData: null, isLocked: false, isDeleted: true }),
-            });
-            fetchNotes();
-            return;
-          } catch { /* fall through */ }
-        }
+        // Keep the ciphertext intact; the bin shows an encrypted placeholder.
         await fetch(`/api/notes/${id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isLocked: false, isDeleted: true }),
+          body: JSON.stringify({ isDeleted: true }),
         });
       } else {
         await fetch(`/api/notes/${id}`, {
@@ -479,66 +554,76 @@ export default function Dashboard() {
     else executeDeleteToggle(id, currentVal);
   };
 
-  // The hold-to-confirm control IS the confirmation, so the card's bin action
-  // skips the extra modal and deletes straight away.
-  const handleDeletePermanentConfirmed = (id: string) => {
+  const handleDeletePermanent = (id: string) => {
+    const note = notes.find((n) => n.id === id);
+    if (note?.isLocked) {
+      setBinOtp({ mode: "note", noteId: id });
+      return;
+    }
     addToast("deleted", "Note permanently deleted");
     void executeDeletePermanent(id);
   };
 
-  const executeDeletePermanent = async (id: string) => {
-    try {
-      const res = await fetch(`/api/notes/${id}`, { method: "DELETE" });
-      if (!res.ok) { addToast("error", "Failed to delete note"); return; }
-      fetchNotes();
-    } catch {
-      addToast("error", "Failed to delete note");
+  const executeDeletePermanent = async (id: string, code?: string) => {
+    const res = await fetch(`/api/notes/${id}`, {
+      method: "DELETE",
+      headers: code ? { "Content-Type": "application/json" } : undefined,
+      body: code ? JSON.stringify({ code, confirm: "DELETE_NOTE" }) : undefined,
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const message = data.error || "Failed to delete note";
+      if (code) throw new Error(message);
+      addToast("error", message);
+      return;
     }
+    fetchNotes();
   };
 
-  const executeEmptyBin = async () => {
-    try {
-      const res = await fetch("/api/notes/empty-bin", { method: "DELETE" });
-      if (!res.ok) { addToast("error", "Failed to empty bin"); return; }
-      // Also permanently delete all soft-deleted todos
-      await Promise.all(
-        deletedTodos.map((t) => fetch(`/api/todos/${t.id}`, { method: "DELETE" }))
-      );
-      setDeletedTodos([]);
-      fetchNotes();
-    } catch {
-      addToast("error", "Failed to empty bin");
+  const executeEmptyBin = async (code: string) => {
+    const res = await fetch("/api/notes/empty-bin", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, confirm: "EMPTY_BIN" }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || "Failed to empty bin");
     }
+    const data = await res.json().catch(() => ({ lockedCount: 0 }));
+    await Promise.all(
+      deletedTodos.map((t) => fetch(`/api/todos/${t.id}`, { method: "DELETE" }))
+    );
+    setDeletedTodos([]);
+    addToast(
+      "deleted",
+      data.lockedCount
+        ? `Bin emptied; ${data.lockedCount} locked note${data.lockedCount === 1 ? "" : "s"} kept.`
+        : "Recycle Bin emptied"
+    );
+    fetchNotes();
   };
 
-  const handleDeleteVault = () => setConfirmAction({ type: "deleteVault", id: "" });
+  const handleDeleteVault = () => setDeleteVaultOpen(true);
   const handleDeleteAccount = () => setDeleteAccountModalOpen(true);
+  const handleEmptyBin = () =>
+    setBinOtp({ mode: "bin", lockedCount: notes.filter((n) => n.isLocked).length });
 
-  // Single source of truth for every confirmAction confirmation — used by the
-  // modal's own button and by the hold-to-confirm slot for vault deletion.
-  const runConfirmAction = () => {
-    if (!confirmAction) return;
-    const { type, id, currentVal } = confirmAction;
-    if (type === "vault")         { addToast("vault", "Note moved to Secret Vault"); executeLockToggle(id, currentVal!); }
-    else if (type === "unlock")   { addToast("vault", "Note retrieved from Secret Vault"); executeLockToggle(id, currentVal!); }
-    else if (type === "bin")      { addToast("bin", "Note moved to Recycle Bin"); executeDeleteToggle(id, currentVal!); }
-    else if (type === "delete")   { addToast("deleted", "Note permanently deleted"); executeDeletePermanent(id); }
-    else if (type === "emptyBin") { addToast("deleted", "Recycle Bin emptied"); executeEmptyBin(); }
-    else if (type === "deleteVault") {
-      fetch("/api/vault/delete-confirm", { method: "DELETE" })
-        .then((res) => {
-          if (res.ok) { setHasVaultPassword(false); setVaultUnlocked(false); setVaultPasswordSync(null); if (currentView === "vault") setCurrentView("all"); fetchNotes(); }
-          else addToast("error", "Failed to delete vault");
-        }).catch(() => addToast("error", "Failed to delete vault"));
-    }
-    setConfirmAction(null);
-  };
-
-  const handleLockVault = () => {
-    setVaultUnlocked(false);
-    setVaultPasswordSync(null);
+  const lockVault = useCallback(() => {
+    lock();
+    setNotes([]);
+    setEditingNote(null);
+    setEditorOpen(false);
+    setVaultSearchQuery("");
+    try {
+      localStorage.removeItem("note-editor-draft");
+      localStorage.removeItem("note-editor-draft:anon");
+      if (userId) localStorage.removeItem(`note-editor-draft:${userId}`);
+    } catch { /* noop */ }
     if (currentView === "vault") setCurrentView("all");
-  };
+  }, [lock, currentView, userId]);
+
+  const handleLockVault = () => lockVault();
 
   // Export note from card (quick export as .md)
   const handleCardExport = (id: string, format: "md" | "txt") => {
@@ -566,12 +651,10 @@ export default function Dashboard() {
     if (!vaultUnlocked) return;
     if (inactivityTimerRef.current) clearTimeout(inactivityTimerRef.current);
     inactivityTimerRef.current = setTimeout(() => {
-      setVaultUnlocked(false);
-      setVaultPasswordSync(null);
-      if (currentView === "vault") setCurrentView("all");
+      lockVault();
       addToast("vault", "Vault locked due to inactivity");
     }, INACTIVITY_MS);
-  }, [vaultUnlocked, currentView, addToast, INACTIVITY_MS]);
+  }, [vaultUnlocked, lockVault, addToast, INACTIVITY_MS]);
 
   useEffect(() => {
     if (!vaultUnlocked) return;
@@ -600,11 +683,46 @@ export default function Dashboard() {
     setSearchQuery("");
     setActiveTag(null);
     setVaultSearchQuery("");
+    setActiveFolderId(null);
+    if (view !== "bin") setDeletedTodos([]);
   }
 
+  const createFolder = async (name: string) => {
+    const id = crypto.randomUUID();
+    try {
+      let payload: Record<string, unknown>;
+      if (currentView === "vault") {
+        if (!dek || !userId) {
+          addToast("error", "Unlock the vault before creating a vault folder.");
+          return;
+        }
+        const encryptedName = await encryptFolderName(dek, userId, id, name);
+        payload = { id, name: "", encryptedName };
+      } else {
+        payload = { id, name };
+      }
+
+      const res = await fetch("/api/folders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        addToast("error", data.error || "Failed to create folder.");
+        return;
+      }
+      await fetchFolders();
+      addToast("success", "Folder created");
+    } catch {
+      addToast("error", "Failed to create folder.");
+    }
+  };
+
   const handleOpenFolder = (id: string) => {
+    const folder = folders.find((f) => f.id === id);
     setActiveFolderId(id);
-    setCurrentView("folder");
+    setCurrentView(folder?.encryptedName ? "vault" : "folder");
     setSearchQuery("");
     setActiveTag(null);
   };
@@ -614,31 +732,19 @@ export default function Dashboard() {
     if (note) handleEditNote(note);
   };
 
-  const handleCreateFolder = async (name: string) => {
-    try {
-      const res = await fetch("/api/folders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        addToast("error", data.error || "Failed to create folder");
-        return;
-      }
-      addToast("success", `Folder "${name}" created`);
-      fetchFolders();
-    } catch {
-      addToast("error", "Failed to create folder");
-    }
-  };
-
   const handleRenameFolder = async (id: string, name: string) => {
     try {
+      const folder = folders.find((f) => f.id === id);
+      let payload: Record<string, unknown>;
+      if (folder?.encryptedName && dek && userId) {
+        payload = { name: "", encryptedName: await encryptFolderName(dek, userId, id, name) };
+      } else {
+        payload = { name };
+      }
       const res = await fetch(`/api/folders/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -663,8 +769,6 @@ export default function Dashboard() {
         addToast("error", archived ? "Failed to archive note" : "Failed to restore note");
         return;
       }
-      // Archiving keeps the card mounted until the fuse burns out so the undo
-      // window and its toast survive — the caller refreshes on settle instead.
       if (opts?.refresh !== false) {
         fetchNotes(true);
         fetchFolders();
@@ -735,7 +839,7 @@ export default function Dashboard() {
     }
   };
 
-  const handleDeleteFolder = async (folder: FolderSummary) => {
+  const handleDeleteFolder = async (folder: DashboardFolder) => {
     try {
       const res = await fetch(`/api/folders/${folder.id}`, { method: "DELETE" });
       if (!res.ok) {
@@ -763,24 +867,34 @@ export default function Dashboard() {
     }
   };
 
-  const handleUndoDeleteFolder = async (folder: FolderSummary, noteIds: string[]) => {
+  const handleUndoDeleteFolder = async (folder: DashboardFolder, noteIds: string[]) => {
     try {
+      const newId = crypto.randomUUID();
+      let payload: Record<string, unknown>;
+      if (folder.encryptedName && dek && userId) {
+        payload = {
+          id: newId,
+          name: "",
+          encryptedName: await encryptFolderName(dek, userId, newId, folder.name),
+        };
+      } else {
+        payload = { id: newId, name: folder.name, color: folder.color };
+      }
       const res = await fetch("/api/folders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: folder.name, color: folder.color }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         addToast("error", "Failed to restore folder");
         return;
       }
-      const created = await res.json();
       await Promise.all(
         noteIds.map((id) =>
           fetch(`/api/notes/${id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ folderId: created.id }),
+            body: JSON.stringify({ folderId: newId }),
           })
         )
       );
@@ -835,7 +949,7 @@ export default function Dashboard() {
   );
 
   // Client-side vault search filter
-  const displayedNotes = currentView === "vault" && vaultSearchQuery
+  const searchedNotes = currentView === "vault" && vaultSearchQuery
     ? notes.filter((n) => {
         const q = vaultSearchQuery.toLowerCase();
         return (
@@ -844,6 +958,12 @@ export default function Dashboard() {
         );
       })
     : notes;
+
+  const displayedNotes = activeFolderId === null
+    ? searchedNotes
+    : activeFolderId === "scattered"
+      ? searchedNotes.filter((note) => !note.folderId)
+      : searchedNotes.filter((note) => note.folderId === activeFolderId);
 
   const viewConfig = {
     all:   { title: "All Notes",    icon: FileText,    iconColor: "text-blue-400",    emptyText: "No notes yet. Create your first note!" },
@@ -895,7 +1015,7 @@ export default function Dashboard() {
         onViewChange={handleViewChange}
         onNewNote={handleNewNote}
         onOpenSettings={() => setIsSettingsOpen(true)}
-        hasVaultPassword={hasVaultPassword}
+        hasVault={hasVault}
         onDeleteVault={handleDeleteVault}
         onDeleteAccount={handleDeleteAccount}
         user={{ name: userName || session?.user?.name, email: session?.user?.email }}
@@ -932,6 +1052,13 @@ export default function Dashboard() {
                 </span>
               )}
               {currentView === "vault" && vaultUnlocked && (
+                <button onClick={() => setChangePasswordOpen(true)}
+                  className="group relative overflow-hidden ml-2 flex items-center gap-1.5 px-3 h-7 rounded-lg text-xs font-semibold text-white/60 bg-white/5 border border-white/10 transition-all duration-200 hover:bg-white/10 hover:text-white/80">
+                  <KeyRound size={13} className="relative z-10" />
+                  <span className="relative z-10">Change Password</span>
+                </button>
+              )}
+              {currentView === "vault" && vaultUnlocked && (
                 <button onClick={() => setLockVaultConfirm(true)}
                   className="group relative overflow-hidden ml-2 flex items-center gap-1.5 px-3 h-7 rounded-lg text-xs font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/20 transition-all duration-200 hover:bg-amber-500/20 hover:border-amber-500/40">
                   <div className="absolute inset-0 pointer-events-none z-0">
@@ -947,8 +1074,7 @@ export default function Dashboard() {
                     label="Empty Bin"
                     doneLabel="Emptied"
                     onConfirm={() => {
-                      addToast("deleted", "Recycle Bin emptied");
-                      void executeEmptyBin();
+                      handleEmptyBin();
                     }}
                   />
                 </div>
@@ -1130,6 +1256,33 @@ export default function Dashboard() {
             </div>
           </div>
 
+          {previousWrapWarning && currentView === "vault" && (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+              <span>This vault was unlocked with the previous key. Change your password to restore the current key.</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  onClick={async () => {
+                    try {
+                      await revokePreviousWrap();
+                      addToast("vault", "The old password has been revoked.");
+                    } catch (err) {
+                      addToast(
+                        "error",
+                        err instanceof Error ? err.message : "Could not revoke the old password."
+                      );
+                    }
+                  }}
+                  className="font-semibold underline underline-offset-2"
+                >
+                  Revoke old password
+                </button>
+                <button onClick={() => setChangePasswordOpen(true)} className="font-semibold underline underline-offset-2">
+                  Change password
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Tag filter bar — shown when tags exist in current view */}
           {currentView !== "bin" && currentView !== "nora" && allTags.length > 0 && (
             <div className="flex items-center gap-2 mt-3 overflow-x-auto pb-1 scrollbar-hide">
@@ -1160,11 +1313,7 @@ export default function Dashboard() {
               ) : currentView === "todos" ? (
                 <TodoList onNotify={(msg, type) => addToast(type === "error" ? "bin" : "success", msg)} />
               ) : currentView === "vault" && !vaultUnlocked && vaultChecked ? (
-                <VaultLock
-                  onUnlock={(pwd) => { setVaultPasswordSync(pwd); setVaultUnlocked(true); }}
-                  hasVaultPassword={hasVaultPassword}
-                  onPasswordSet={(pwd) => { setHasVaultPassword(true); setVaultPasswordSync(pwd); setVaultUnlocked(true); }}
-                />
+                <VaultLock onRecoveryKey={setRecoveryKeyToShow} />
               ) : currentView === "vault" && !vaultUnlocked && !vaultChecked ? (
                 <div className="flex items-center justify-center h-64"><CustomSpinner size={48} /></div>
               ) : loading ? (
@@ -1234,7 +1383,7 @@ export default function Dashboard() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                           {pinnedNotes.map((note) => (
                             <motion.div key={note.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.2 }}>
-                              <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanentConfirmed} onDuplicate={handleDuplicate} onExport={handleCardExport} onMoveToFolder={handleMoveNoteToFolder} folders={folders} onArchive={currentView === "archive" ? undefined : handleArchiveNote} onUnarchive={handleUnarchiveNote} onArchiveSettled={handleArchiveSettled} />
+                              <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanent} onDuplicate={handleDuplicate} onExport={handleCardExport} folderName={note.folderId ? folderNames[note.folderId] : undefined} onMoveToFolder={handleMoveNoteToFolder} folders={folders} onArchive={currentView === "archive" ? undefined : handleArchiveNote} onUnarchive={handleUnarchiveNote} onArchiveSettled={handleArchiveSettled} />
                             </motion.div>
                           ))}
                         </div>
@@ -1246,7 +1395,7 @@ export default function Dashboard() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                           {unpinnedNotes.map((note) => (
                             <motion.div key={note.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.2 }}>
-                              <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanentConfirmed} onDuplicate={handleDuplicate} onExport={handleCardExport} onMoveToFolder={handleMoveNoteToFolder} folders={folders} onArchive={currentView === "archive" ? undefined : handleArchiveNote} onUnarchive={handleUnarchiveNote} onArchiveSettled={handleArchiveSettled} />
+                              <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanent} onDuplicate={handleDuplicate} onExport={handleCardExport} folderName={note.folderId ? folderNames[note.folderId] : undefined} onMoveToFolder={handleMoveNoteToFolder} folders={folders} onArchive={currentView === "archive" ? undefined : handleArchiveNote} onUnarchive={handleUnarchiveNote} onArchiveSettled={handleArchiveSettled} />
                             </motion.div>
                           ))}
                         </div>
@@ -1256,7 +1405,7 @@ export default function Dashboard() {
                       <div key="flat-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                         {sortedNotes.map((note) => (
                           <motion.div key={note.id} layout initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.2 }}>
-                            <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanentConfirmed} onDuplicate={handleDuplicate} onExport={handleCardExport} onMoveToFolder={handleMoveNoteToFolder} folders={folders} onArchive={currentView === "archive" ? undefined : handleArchiveNote} onUnarchive={handleUnarchiveNote} onArchiveSettled={handleArchiveSettled} />
+                            <NoteCard note={note} view={currentView} onEdit={handleEditNote} onPinToggle={handlePinToggle} onLockToggle={handleLockToggle} onDeleteToggle={handleDeleteToggle} onDeletePermanent={handleDeletePermanent} onDuplicate={handleDuplicate} onExport={handleCardExport} folderName={note.folderId ? folderNames[note.folderId] : undefined} onMoveToFolder={handleMoveNoteToFolder} folders={folders} onArchive={currentView === "archive" ? undefined : handleArchiveNote} onUnarchive={handleUnarchiveNote} onArchiveSettled={handleArchiveSettled} />
                           </motion.div>
                         ))}
                       </div>
@@ -1341,10 +1490,10 @@ export default function Dashboard() {
         onClose={() => setEditorOpen(false)}
         note={editingNote}
         defaultLocked={currentView === "vault"}
+        folders={folders}
+        defaultFolderId={activeFolderId}
         onSave={handleSaveNote}
         isSaving={isSaving}
-        folderId={currentView === "folder" ? activeFolderId : null}
-        folders={folders}
       />
 
       <InstallPrompt />
@@ -1352,18 +1501,21 @@ export default function Dashboard() {
       <VaultUnlockModal
         isOpen={vaultUnlockModalOpen}
         onClose={() => { setVaultUnlockModalOpen(false); pendingVaultLockRef.current = null; }}
-        onUnlock={async (pwd) => {
-          setVaultPasswordSync(pwd);
+        onUnlocked={async (unlockedDek) => {
           setVaultUnlockModalOpen(false);
           const pending = pendingVaultLockRef.current;
           pendingVaultLockRef.current = null;
-          if (pending) {
+          if (pending && userId) {
             try {
-              const encryptedData = await encryptNote(pending.title, pending.content, pwd);
+              const encryptedData = await encryptNoteV2(unlockedDek, userId, pending.id, {
+                title: pending.title,
+                content: pending.content,
+                tags: pending.tags,
+              });
               const res = await fetch(`/api/notes/${pending.id}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ title: "", content: "", encryptedData, isLocked: true }),
+                body: JSON.stringify({ title: "", content: "", tags: "", encryptedData, isLocked: true, folderId: null }),
               });
               if (res.ok) { addToast("vault", "Note moved to Secret Vault"); fetchNotes(); }
               else addToast("error", "Failed to move note to vault");
@@ -1372,21 +1524,58 @@ export default function Dashboard() {
         }}
       />
 
+      <RecoveryKeyModal
+        isOpen={recoveryKeyToShow !== null}
+        recoveryKey={recoveryKeyToShow}
+        onDone={() => setRecoveryKeyToShow(null)}
+      />
+
+      <ChangeVaultPasswordModal
+        isOpen={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+        onChanged={(notificationSent) =>
+          addToast(
+            "vault",
+            notificationSent
+              ? "Vault password changed. The old password works for 7 days."
+              : "Password changed, but the security email could not be sent."
+          )
+        }
+      />
+
+      <VaultDeleteModal
+        key={deleteVaultOpen ? "open" : "closed"}
+        isOpen={deleteVaultOpen}
+        onClose={() => setDeleteVaultOpen(false)}
+        onDeleted={() => {
+          setDeleteVaultOpen(false);
+          setNotes([]);
+          setEditingNote(null);
+          setEditorOpen(false);
+          if (currentView === "vault") setCurrentView("all");
+          void refreshVault();
+          addToast("deleted", "Vault deleted");
+        }}
+      />
+
       {confirmAction && (
         <ConfirmationModal
           isOpen={true}
           onClose={() => setConfirmAction(null)}
-          onConfirm={runConfirmAction}
-          confirmSlot={
-            confirmAction.type === "deleteVault" ? (
-              <HoldToDelete label="Hold to wipe vault" doneLabel="Wiped" onConfirm={runConfirmAction} />
-            ) : undefined
-          }
+          onConfirm={() => {
+            if (!confirmAction) return;
+            const { type, id, currentVal } = confirmAction;
+            if (type === "vault")         { addToast("vault", "Note moved to Secret Vault"); executeLockToggle(id, currentVal!); }
+            else if (type === "unlock")   { addToast("vault", "Note retrieved from Secret Vault"); executeLockToggle(id, currentVal!); }
+            else if (type === "bin")      { addToast("bin", "Note moved to Recycle Bin"); executeDeleteToggle(id, currentVal!); }
+            else if (type === "delete")   { addToast("deleted", "Note permanently deleted"); executeDeletePermanent(id); }
+            else if (type === "deleteVault") { setDeleteVaultOpen(true); }
+            setConfirmAction(null);
+          }}
           title={
             confirmAction.type === "vault" ? "Move to Vault?" :
             confirmAction.type === "unlock" ? "Remove from Vault?" :
             confirmAction.type === "bin" ? "Move to Recycle Bin?" :
-            confirmAction.type === "emptyBin" ? "Empty Recycle Bin?" :
             confirmAction.type === "deleteVault" ? "Delete Vault Permanently?" :
             "Delete Permanently?"
           }
@@ -1394,7 +1583,6 @@ export default function Dashboard() {
             confirmAction.type === "vault" ? "This note will be encrypted and moved to your Secret Vault. You'll need your master password to view it." :
             confirmAction.type === "unlock" ? "This note will be decrypted and moved back to All Notes." :
             confirmAction.type === "bin" ? "Move this note to the Recycle Bin? You can recover it later." :
-            confirmAction.type === "emptyBin" ? "This will permanently delete all notes in the Recycle Bin. This cannot be undone." :
             confirmAction.type === "deleteVault" ? "This will permanently destroy your vault and all encrypted notes inside it. This cannot be undone." :
             "Permanently delete this note? This cannot be undone."
           }
@@ -1402,13 +1590,28 @@ export default function Dashboard() {
             confirmAction.type === "vault" ? "Move" :
             confirmAction.type === "unlock" ? "Remove" :
             confirmAction.type === "bin" ? "Move" :
-            confirmAction.type === "emptyBin" ? "Empty Bin" :
             confirmAction.type === "deleteVault" ? "Wipe Vault" :
             "Delete"
           }
-          isDestructive={["delete", "emptyBin", "deleteVault"].includes(confirmAction.type)}
+          isDestructive={["delete", "deleteVault"].includes(confirmAction.type)}
         />
       )}
+
+      <BinDeleteModal
+        isOpen={binOtp !== null}
+        mode={binOtp?.mode ?? "bin"}
+        noteId={binOtp?.noteId}
+        lockedCount={binOtp?.lockedCount}
+        onClose={() => setBinOtp(null)}
+        onConfirm={async (code) => {
+          if (!binOtp) return;
+          if (binOtp.mode === "note" && binOtp.noteId) {
+            await executeDeletePermanent(binOtp.noteId, code);
+          } else {
+            await executeEmptyBin(code);
+          }
+        }}
+      />
 
       {/* Mobile FAB — hidden on todos and bin views where it has no action */}
       <button onClick={handleNewNote}
@@ -1443,8 +1646,8 @@ export default function Dashboard() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         user={{ name: userName || session?.user?.name, email: session?.user?.email }}
-        hasVaultPassword={hasVaultPassword}
-        onDeleteVault={() => setConfirmAction({ type: "deleteVault", id: "" })}
+        hasVault={hasVault}
+        onDeleteVault={handleDeleteVault}
         onDeleteAccount={handleDeleteAccount}
         onUpdateUserName={(newName) => {
           setUserName(newName);
@@ -1480,7 +1683,7 @@ export default function Dashboard() {
           initialName={folderDialog.name}
           onClose={() => setFolderDialog(null)}
           onSubmit={async (name) => {
-            if (folderDialog.mode === "create") await handleCreateFolder(name);
+            if (folderDialog.mode === "create") await createFolder(name);
             else if (folderDialog.id) await handleRenameFolder(folderDialog.id, name);
           }}
         />

@@ -2,17 +2,22 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/backend/lib/auth";
 import { prisma } from "@/backend/lib/prisma";
-
-const MAX_FOLDER_NAME_LENGTH = 80;
-const VALID_COLORS = new Set(["red", "orange", "yellow", "green", "blue", "purple", "pink"]);
+import { noStore } from "@/backend/lib/vault";
+import {
+  FolderValidationError,
+  normalizeEncryptedName,
+  sanitizeFolderName,
+  validateFolderRecord,
+} from "@/backend/lib/folders";
+import { UUID_RE, VALID_COLORS } from "@/backend/lib/notes";
 
 export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return noStore(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   }
 
-  const userId = (session.user as { id: string }).id as string;
+  const userId = (session.user as { id: string }).id;
   const { searchParams } = new URL(request.url);
   const isArchived = searchParams.get("archived") === "true";
 
@@ -20,46 +25,58 @@ export async function GET(request: Request) {
     const folders = await prisma.folder.findMany({
       where: { userId, isArchived },
       include: {
-        // noteCount counts live notes only — binned and archived notes do not count
         notes: { where: { isDeleted: false, isArchived: false }, select: { id: true } },
       },
-      orderBy: [{ updatedAt: "desc" }],
+      orderBy: { updatedAt: "desc" },
     });
-
-    return NextResponse.json(
-      folders.map(({ notes, ...folder }) => ({ ...folder, noteCount: notes.length }))
+    return noStore(
+      NextResponse.json(
+        folders.map(({ notes, ...folder }) => ({ ...folder, noteCount: notes.length }))
+      )
     );
   } catch (error) {
     console.error("Error fetching folders:", error);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    return noStore(NextResponse.json({ error: "Internal Server Error" }, { status: 500 }));
   }
 }
 
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return noStore(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   }
 
-  const userId = (session.user as { id: string }).id as string;
-
+  const userId = (session.user as { id: string }).id;
   try {
-    const body = await request.json();
-    const name = typeof body.name === "string" ? body.name.trim().slice(0, MAX_FOLDER_NAME_LENGTH) : "";
-
-    if (!name) {
-      return NextResponse.json({ error: "Folder name is required" }, { status: 400 });
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return noStore(NextResponse.json({ error: "Invalid request body." }, { status: 400 }));
+    }
+    const data = body as Record<string, unknown>;
+    const id = typeof data.id === "string" ? data.id : null;
+    if (!id || !UUID_RE.test(id)) {
+      return noStore(NextResponse.json({ error: "A folder needs a valid UUID." }, { status: 400 }));
     }
 
-    const color = typeof body.color === "string" && VALID_COLORS.has(body.color) ? body.color : null;
+    const name = sanitizeFolderName(data.name);
+    const encryptedName = normalizeEncryptedName(data.encryptedName, null);
+    const color =
+      typeof data.color === "string" && VALID_COLORS.has(data.color) ? data.color : null;
+
+    validateFolderRecord({ name, encryptedName });
 
     const folder = await prisma.folder.create({
-      data: { name, color, userId },
+      data: { id, userId, name, encryptedName, color },
     });
-
-    return NextResponse.json(folder, { status: 201 });
+    return noStore(NextResponse.json(folder));
   } catch (error) {
+    if (error instanceof FolderValidationError) {
+      return noStore(NextResponse.json({ error: error.message }, { status: 400 }));
+    }
+    if (typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002") {
+      return noStore(NextResponse.json({ error: "Conflict" }, { status: 409 }));
+    }
     console.error("Error creating folder:", error);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    return noStore(NextResponse.json({ error: "Internal Server Error" }, { status: 500 }));
   }
 }

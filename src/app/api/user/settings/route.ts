@@ -17,7 +17,6 @@ export async function GET() {
       email: true,
       image: true,
       themeConfig: true,
-      vaultPassword: true,
     },
   });
 
@@ -31,7 +30,6 @@ export async function GET() {
     name: user.name,
     email: user.email,
     image: user.image,
-    hasVaultPassword: !!user.vaultPassword,
     themeConfig: user.themeConfig ? JSON.parse(user.themeConfig) : null,
   });
 }

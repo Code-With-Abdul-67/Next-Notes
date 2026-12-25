@@ -114,7 +114,7 @@ function LoginScreen() {
         >
           By signing in you agree to NEXT Notes terms.
           <br />
-          Your data is securely stored with end-to-end encryption.
+          Vault notes are end-to-end encrypted. Other notes and tasks are stored on the server.
         </motion.p>
       </motion.div>
     </div>

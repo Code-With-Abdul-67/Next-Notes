@@ -40,25 +40,26 @@ model User {
   email         String?   @unique
   emailVerified DateTime?
   image         String?
-  vaultPassword String?   // Hashed master password
-  themeConfig   String?   @db.Text // JSON string for Discord Nitro-style custom theme settings
+  themeConfig   String?   @db.Text
   accounts      Account[]
   sessions      Session[]
   notes         Note[]
-  todos         Todo[]
   folders       Folder[]
+  todos         Todo[]
+  vault         Vault?
 }
 
 model Folder {
-  id         String   @id @default(cuid())
-  name       String
-  color      String?
-  isArchived Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  notes      Note[]
+  id            String   @id
+  name          String   @db.Text
+  encryptedName String?  @db.Text
+  color         String?
+  isArchived    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notes         Note[]
 
   @@index([userId, isArchived])
 }
@@ -68,18 +69,18 @@ model Note {
   title         String
   content       String   @db.Text
   encryptedData String?  @db.Text
-  color         String?  // Optional color accent: "red" | "blue" | "green" | "yellow" | "purple" | null
-  tags          String   @default("")  // Comma-separated tag list e.g. "work,personal"
+  color         String?
+  tags          String   @default("")
   isPinned      Boolean  @default(false)
   isLocked      Boolean  @default(false)
   isDeleted     Boolean  @default(false)
   isArchived    Boolean  @default(false)
-  folderId      String?
-  folder        Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   userId        String
+  folderId      String?
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder        Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
   @@index([userId, folderId, isArchived])
 }
@@ -90,7 +91,7 @@ model Todo {
   description String?   @db.Text
   isCompleted Boolean   @default(false)
   isDeleted   Boolean   @default(false)
-  priority    String    @default("medium") // low, medium, high, urgent
+  priority    String    @default("medium")
   dueDate     DateTime?
   tags        String    @default("")
   order       Int       @default(0)
@@ -102,9 +103,40 @@ model Todo {
 
 model VerificationCode {
   id        String   @id @default(cuid())
-  email     String   @unique
-  code      String
+  email     String
+  purpose   String
+  codeHash  String
+  attempts  Int      @default(0)
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  @@unique([email, purpose])
 }
 
+model Vault {
+  id                    String    @id @default(cuid())
+  userId                String    @unique
+  version               Int       @default(2)
+  kdfAlgo               String    @default("PBKDF2-SHA512")
+  kdfIterations         Int
+  salt                  String    @db.Text
+  wrappedDek            String    @db.Text
+  wrappedDekIv          String
+  verifierCipher        String    @db.Text
+  authPublicKey         String?   @db.Text
+  authPrivateKeyWrapped String?   @db.Text
+  authPrivateKeyIv      String?
+  recoveryWrappedDek    String?   @db.Text
+  recoveryIv            String?
+  previousWrappedDek    String?   @db.Text
+  previousWrappedDekIv  String?
+  wrapChangedAt         DateTime?
+  challengeNonce        String?   @db.Text
+  challengeExpiresAt    DateTime?
+  challengeWindowStart  DateTime?
+  challengeCount        Int       @default(0)
+  status                String    @default("active")
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

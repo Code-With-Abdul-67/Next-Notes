@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { signOut } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Modal, ModalContent, ModalHeader, ModalBody } from "@nextui-org/react";
+import { Modal, ModalContent, ModalHeader, ModalBody, Input } from "@nextui-org/react";
 import { Trash2, ShieldAlert, HeartCrack, Loader2, Mail } from "lucide-react";
 import HoldToDelete from "@/frontend/components/ui/HoldToDelete";
 import CodeSlots from "@/frontend/components/reactbits/CodeSlots/CodeSlots";
@@ -32,11 +32,14 @@ export default function DeleteAccountModal({
   const [isVerifying, setIsVerifying] = useState(false);
   const [error, setError] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
   const [otpStatus, setOtpStatus] = useState<CodeSlotsStatus>("idle");
   const [otpValue, setOtpValue] = useState("");
   const tokens = useThemeTokens();
 
-  // Reset everything when modal opens
+  // Reset everything when modal opens. The modal owns its local form state,
+  // and these resets must run on open rather than after a user event.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (isOpen) {
       setStep("otp");
@@ -46,14 +49,17 @@ export default function DeleteAccountModal({
       setIsExpired(false);
       setError("");
       setCodeSent(false);
+      setConfirmText("");
       setIsSending(false);
       setIsVerifying(false);
     }
   }, [isOpen]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Countdown timer — starts after code is sent
   useEffect(() => {
     if (!codeSent || isExpired) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (timeLeft <= 0) { setIsExpired(true); return; }
     const t = setTimeout(() => setTimeLeft((v) => v - 1), 1000);
     return () => clearTimeout(t);
@@ -85,6 +91,7 @@ export default function DeleteAccountModal({
   const handleVerify = async () => {
     const fullCode = otpValue;
     if (fullCode.length !== 6) { setError("Enter the complete 6-digit code."); return; }
+    if (confirmText !== "DELETE") { setError("Type DELETE to confirm."); return; }
     if (isExpired) { setError("Code expired. Request a new one."); return; }
     setIsVerifying(true);
     setError("");
@@ -92,7 +99,7 @@ export default function DeleteAccountModal({
       const res = await fetch("/api/user/delete-confirm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: fullCode }),
+        body: JSON.stringify({ code: fullCode, confirm: "DELETE_ACCOUNT" }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -237,6 +244,19 @@ export default function DeleteAccountModal({
                         />
                       </div>
 
+                      <Input
+                        label="Confirmation"
+                        placeholder="Type DELETE"
+                        variant="flat"
+                        value={confirmText}
+                        onChange={(event) => setConfirmText(event.target.value)}
+                        classNames={{
+                          inputWrapper: "glass-input",
+                          input: "text-white placeholder:text-white/20",
+                          label: "text-white/50",
+                        }}
+                      />
+
                       {isExpired && (
                         <p className="text-xs text-red-400 text-center -mt-2">
                           Code expired.{" "}
@@ -252,7 +272,7 @@ export default function DeleteAccountModal({
                         className="w-full"
                         label={isVerifying ? "Deleting account…" : "Hold to delete account"}
                         doneLabel="Deleted"
-                        disabled={otpValue.length < 6 || isExpired || isVerifying}
+                        disabled={otpValue.length < 6 || confirmText !== "DELETE" || isExpired || isVerifying}
                         onConfirm={handleVerify}
                       />
 
@@ -287,7 +307,7 @@ export default function DeleteAccountModal({
                   </motion.div>
 
                   <div className="space-y-2 max-w-xs">
-                    <h2 className="text-lg font-bold text-white">We're sad to see you go</h2>
+                    <h2 className="text-lg font-bold text-white">We are sad to see you go</h2>
                     <p className="text-sm text-white/50 leading-relaxed">
                       Your account and all data have been permanently deleted. We hope our paths cross again someday. Take care.
                     </p>

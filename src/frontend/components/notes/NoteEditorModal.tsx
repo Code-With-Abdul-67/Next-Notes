@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
+import { useSession } from "next-auth/react";
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Input, Textarea } from "@nextui-org/react";
 import { Pin, Lock, Unlock, Loader2, Save, Eye, EyeOff, Palette, Download, Tag, X, FileText, ChevronDown, Folder, Wand2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { NoteColor } from "./NoteCard";
+import type { FolderOption } from "@/frontend/lib/vault/folder";
 import RewriteDiff from "@/frontend/components/reactbits/RewriteDiff/RewriteDiff";
 import LatticeLoader from "@/frontend/components/reactbits/LatticeLoader/LatticeLoader";
 import { rewriteText } from "@/frontend/lib/nora";
@@ -30,6 +32,8 @@ interface NoteEditorModalProps {
   onClose: () => void;
   note: Note | null;
   defaultLocked?: boolean;
+  folders?: FolderOption[];
+  defaultFolderId?: string | null;
   onSave: (
     id: string | null,
     title: string,
@@ -38,12 +42,9 @@ interface NoteEditorModalProps {
     isLocked: boolean,
     color: NoteColor,
     tags: string,
-    folderId?: string | null
+    folderId: string | null
   ) => Promise<void>;
   isSaving: boolean;
-  /** Folder pre-selected for a brand-new note (the folder view passes its id). */
-  folderId?: string | null;
-  folders?: { id: string; name: string }[];
 }
 
 const COLOR_OPTIONS: { value: NoteColor; label: string; cls: string }[] = [
@@ -86,28 +87,32 @@ const TEMPLATES: { label: string; icon: string; title: string; content: string }
 
 const DRAFT_KEY = "note-editor-draft";
 
-function saveDraft(title: string, content: string, tags: string) {
+function draftKey(userId?: string) {
+  return `${DRAFT_KEY}:${userId ?? "anon"}`;
+}
+
+function saveDraft(key: string, title: string, content: string, tags: string) {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ title, content, tags, savedAt: Date.now() }));
+    localStorage.setItem(key, JSON.stringify({ title, content, tags, savedAt: Date.now() }));
   } catch { /* localStorage unavailable */ }
 }
 
-function loadDraft(): { title: string; content: string; tags: string } | null {
+function loadDraft(key: string): { title: string; content: string; tags: string } | null {
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const d = JSON.parse(raw);
     // Discard drafts older than 7 days
     if (Date.now() - d.savedAt > 7 * 24 * 60 * 60 * 1000) {
-      localStorage.removeItem(DRAFT_KEY);
+      localStorage.removeItem(key);
       return null;
     }
     return { title: d.title || "", content: d.content || "", tags: d.tags || "" };
   } catch { return null; }
 }
 
-function clearDraft() {
-  try { localStorage.removeItem(DRAFT_KEY); } catch { /* noop */ }
+function clearDraft(key: string) {
+  try { localStorage.removeItem(key); } catch { /* noop */ }
 }
 
 export default function NoteEditorModal({
@@ -115,10 +120,10 @@ export default function NoteEditorModal({
   onClose,
   note,
   defaultLocked = false,
+  folders = [],
+  defaultFolderId = null,
   onSave,
   isSaving,
-  folderId = null,
-  folders = [],
 }: NoteEditorModalProps) {
   const [title, setTitle]               = useState("");
   const [content, setContent]           = useState("");
@@ -126,8 +131,8 @@ export default function NoteEditorModal({
   const [isLocked, setIsLocked]         = useState(false);
   const [color, setColor]               = useState<NoteColor>(null);
   const [tags, setTags]                 = useState<string[]>([]);
+  const [folderId, setFolderId]         = useState<string | null>(null);
   const [tagInput, setTagInput]         = useState("");
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(folderId);
   const [previewMode, setPreviewMode]   = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
@@ -144,6 +149,13 @@ export default function NoteEditorModal({
   const tokens = useThemeTokens();
   const { addToast } = useToast();
   const isNewNote = !note;
+  const { data: session } = useSession();
+  const userId = (session?.user as { id?: string } | undefined)?.id;
+  const currentDraftKey = draftKey(userId);
+
+  useEffect(() => {
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* noop */ }
+  }, []);
 
   // Load note or draft on open
   useEffect(() => {
@@ -155,25 +167,31 @@ export default function NoteEditorModal({
         setIsLocked(note.isLocked);
         setColor(note.color ?? null);
         setTags(note.tags ? note.tags.split(",").filter(Boolean) : []);
-        setSelectedFolderId(note.folderId ?? null);
+        setFolderId(note.folderId ?? null);
       } else {
-        // New note — try to restore draft
-        const draft = loadDraft();
-        if (draft && (draft.title || draft.content)) {
-          setTitle(draft.title);
-          setContent(draft.content);
-          setTags(draft.tags ? draft.tags.split(",").filter(Boolean) : []);
-          setAutoSaveStatus("draft");
-          setTimeout(() => setAutoSaveStatus("idle"), 2500);
-        } else {
+        // New note — restore the per-user draft only when the note is not locked.
+        if (defaultLocked || !userId) {
           setTitle("");
           setContent("");
           setTags([]);
+        } else {
+          const draft = loadDraft(currentDraftKey);
+          if (draft && (draft.title || draft.content)) {
+            setTitle(draft.title);
+            setContent(draft.content);
+            setTags(draft.tags ? draft.tags.split(",").filter(Boolean) : []);
+            setAutoSaveStatus("draft");
+            setTimeout(() => setAutoSaveStatus("idle"), 2500);
+          } else {
+            setTitle("");
+            setContent("");
+            setTags([]);
+          }
         }
         setIsPinned(false);
         setIsLocked(defaultLocked);
         setColor(null);
-        setSelectedFolderId(folderId ?? null);
+        setFolderId(defaultFolderId ?? null);
       }
       setTagInput("");
       setAutoSaveStatus("idle");
@@ -185,7 +203,7 @@ export default function NoteEditorModal({
       setSuggestion(null);
       setChecking(false);
     }, 0);
-  }, [note, isOpen, defaultLocked, folderId]);
+  }, [note, isOpen, defaultLocked, defaultFolderId, currentDraftKey, userId]);
 
   // Auto-save for existing notes
   const triggerAutoSave = useCallback(() => {
@@ -193,27 +211,33 @@ export default function NoteEditorModal({
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(async () => {
       setAutoSaveStatus("saving");
-      await onSave(note!.id, title, content, isPinned, isLocked, color, tags.join(","), selectedFolderId);
+      await onSave(note!.id, title, content, isPinned, isLocked, color, tags.join(","), folderId);
       setDirty(false);
       setAutoSaveStatus("saved");
       setTimeout(() => setAutoSaveStatus("idle"), 2000);
     }, 1500);
-  }, [isNewNote, isOpen, note, title, content, isPinned, isLocked, color, tags, onSave, selectedFolderId]);
+  }, [isNewNote, isOpen, note, title, content, isPinned, isLocked, color, tags, folderId, onSave]);
 
   useEffect(() => {
     if (!isNewNote && isOpen && dirty) triggerAutoSave();
     return () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current); };
   }, [triggerAutoSave, isNewNote, isOpen, dirty]);
 
-  // Draft auto-save for new notes
+  // Draft auto-save for new notes. Vault-view editors and signed-out editors
+  // never write plaintext drafts; the per-user key is cleared when locked.
   useEffect(() => {
     if (!isNewNote || !isOpen) return;
+    if (!userId) return;
+    if (defaultLocked || isLocked) {
+      clearDraft(currentDraftKey);
+      return;
+    }
     if (draftTimer.current) clearTimeout(draftTimer.current);
     draftTimer.current = setTimeout(() => {
-      if (title || content) saveDraft(title, content, tags.join(","));
+      if (title || content) saveDraft(currentDraftKey, title, content, tags.join(","));
     }, 1000);
     return () => { if (draftTimer.current) clearTimeout(draftTimer.current); };
-  }, [isNewNote, isOpen, title, content, tags]);
+  }, [isNewNote, isOpen, isLocked, defaultLocked, userId, title, content, tags, currentDraftKey]);
 
   // Ctrl+S to save
   useEffect(() => {
@@ -232,8 +256,8 @@ export default function NoteEditorModal({
   async function handleSave() {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     if (draftTimer.current) clearTimeout(draftTimer.current);
-    clearDraft();
-    await onSave(note ? note.id : null, title, content, isPinned, isLocked, color, tags.join(","), selectedFolderId);
+    clearDraft(currentDraftKey);
+    await onSave(note ? note.id : null, title, content, isPinned, isLocked, color, tags.join(","), folderId);
     onClose();
   }
 
@@ -473,7 +497,12 @@ export default function NoteEditorModal({
                 <button
                   type="button"
                   aria-label={isLocked ? "Unlock Note" : "Lock Note"}
-                  onClick={() => { setIsLocked(!isLocked); setDirty(true); }}
+                  onClick={() => {
+                    const next = !isLocked;
+                    setIsLocked(next);
+                    if (next) setFolderId(null);
+                    setDirty(true);
+                  }}
                   className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-200 ${
                     isLocked ? "text-amber-400 bg-amber-500/10" : "text-white/30 hover:text-amber-400 hover:bg-amber-500/10"
                   }`}
@@ -528,24 +557,26 @@ export default function NoteEditorModal({
                 />
               </div>
 
-              {/* Folder picker — hidden when the user has no folders yet */}
-              {folders.length > 0 && (
-                <div className="flex items-center gap-2 px-3 py-2 rounded-xl glass-input">
-                  <Folder size={13} className="text-white/30 shrink-0" />
-                  <label htmlFor="note-folder" className="text-[11px] text-white/40 shrink-0">Folder</label>
-                  <select
-                    id="note-folder"
-                    value={selectedFolderId ?? ""}
-                    onChange={(e) => { setSelectedFolderId(e.target.value || null); setDirty(true); }}
-                    className="flex-1 min-w-0 bg-transparent text-xs text-white/80 outline-none cursor-pointer"
-                  >
-                    <option value="">No folder</option>
-                    {folders.map((f) => (
-                      <option key={f.id} value={f.id}>{f.name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div className="flex items-center gap-2 px-3 py-2 rounded-xl glass-input min-h-[40px]">
+                <Folder size={13} className="text-white/30 shrink-0" />
+                <span className="text-[11px] text-white/35 shrink-0">Folder</span>
+                <select
+                  value={folderId ?? ""}
+                  onChange={(event) => {
+                    setFolderId(event.target.value || null);
+                    setDirty(true);
+                  }}
+                  disabled={isLocked && !defaultLocked}
+                  className="flex-1 min-w-0 bg-transparent text-xs text-white/70 outline-none disabled:opacity-40"
+                >
+                  <option value="" className="bg-[#141821]">No folder</option>
+                  {folders.map((folder) => (
+                    <option key={folder.id} value={folder.id} className="bg-[#141821]">
+                      {folder.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               {/* Suggested fixes — the diff is the only writer of the accepted text */}
               {diffOpen && (
