@@ -1,15 +1,19 @@
 import nodemailer from "nodemailer";
 
-export async function sendAccountDeletionEmail(toEmail: string, code: string) {
-  const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
+function createTransport() {
+  return nodemailer.createTransport({
+    host: process.env.SMTP_HOST ?? "smtp.gmail.com",
+    port: Number(process.env.SMTP_PORT ?? 465),
+    secure: (process.env.SMTP_SECURE ?? "true") !== "false",
     auth: {
       user: process.env.SMTP_EMAIL,
       pass: process.env.SMTP_PASSWORD,
     },
   });
+}
+
+export async function sendAccountDeletionEmail(toEmail: string, code: string) {
+  const transporter = createTransport();
 
   await transporter.sendMail({
     from: `"NEXT Notes" <${process.env.SMTP_EMAIL}>`,
@@ -47,15 +51,7 @@ export async function sendAccountDeletionEmail(toEmail: string, code: string) {
 }
 
 export async function sendVaultRecoverEmail(toEmail: string, code: string) {
-  const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
+  const transporter = createTransport();
 
   await transporter.sendMail({
     from: `"NEXT Notes" <${process.env.SMTP_EMAIL}>`,
@@ -80,15 +76,7 @@ export async function sendVaultRecoverEmail(toEmail: string, code: string) {
 }
 
 export async function sendVaultDeleteEmail(toEmail: string, code: string) {
-  const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
+  const transporter = createTransport();
 
   await transporter.sendMail({
     from: `"NEXT Notes" <${process.env.SMTP_EMAIL}>`,
@@ -116,15 +104,7 @@ export async function sendVaultChangedEmail(
   toEmail: string,
   kind: "changed" | "recovered"
 ) {
-  const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
+  const transporter = createTransport();
 
   const title = kind === "changed" ? "Vault Key Changed" : "Vault Recovered";
   const detail =
@@ -153,15 +133,7 @@ export async function sendNoteDeleteEmail(
   code: string,
   kind: "note" | "bin"
 ) {
-  const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: {
-      user: process.env.SMTP_EMAIL,
-      pass: process.env.SMTP_PASSWORD,
-    },
-  });
+  const transporter = createTransport();
 
   const title = kind === "note" ? "Delete Note" : "Empty Recycle Bin";
   const detail =
