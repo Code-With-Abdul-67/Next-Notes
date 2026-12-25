@@ -5,7 +5,7 @@ import { Card, CardBody, CardHeader, Input } from "@nextui-org/react";
 import { ArrowLeft, ArrowRight, KeyRound, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { validatePasswordStrength } from "@/frontend/lib/crypto/keys";
 import { useVault } from "@/frontend/lib/vault/useVault";
-import Toast, { useToast } from "@/frontend/components/ui/Toast";
+import { useToast } from "@/frontend/components/ui/ToastProvider";
 
 interface VaultLockProps {
   onRecoveryKey: (key: string) => void;
@@ -15,7 +15,7 @@ type Mode = "unlock" | "setup" | "recovery";
 
 export default function VaultLock({ onRecoveryKey }: VaultLockProps) {
   const { metadata, state, setup, unlock, recover, error, migrationMode } = useVault();
-  const { toasts, addToast, removeToast } = useToast();
+  const { addToast } = useToast();
   const [mode, setMode] = useState<Mode>(metadata ? "unlock" : "setup");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -151,7 +151,6 @@ export default function VaultLock({ onRecoveryKey }: VaultLockProps) {
 
   return (
     <>
-      <Toast toasts={toasts} onRemove={removeToast} />
       <div className="flex justify-center items-center py-12 px-4">
         <Card className="glass-panel w-full max-w-md border border-white/10 rounded-2xl p-6 bg-black/40">
           <CardHeader className="flex flex-col gap-2 items-center text-center pb-2">

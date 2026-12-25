@@ -24,6 +24,10 @@ export async function GET(request: Request) {
 
   const isDeleted = searchParams.get("trash") === "true";
   const isLocked = searchParams.get("vault") === "true";
+  // archived=true lists the archive; the default hides archived notes from every
+  // other view. The bin ignores the flag entirely — a binned note keeps its archive state.
+  const isArchived = searchParams.get("archived") === "true";
+  const folderFilter = searchParams.get("folder") || "";
   const rawSearch = searchParams.get("search") || "";
   const searchQuery = rawSearch.trim().slice(0, 200);
   const tagFilter = searchParams.get("tag") || "";
@@ -45,6 +49,12 @@ export async function GET(request: Request) {
         // The bin shows locked and plaintext notes together. Vault and All
         // Notes keep the locked filter.
         ...(isDeleted ? {} : { isLocked }),
+        ...(isDeleted ? {} : { isArchived }),
+        ...(folderFilter ? { folderId: folderFilter } : {}),
+        // Notes filed in an archived folder are hidden from every non-archive view.
+        ...(!isDeleted && !isArchived && !folderFilter
+          ? { OR: [{ folderId: null }, { folder: { isArchived: false } }] }
+          : {}),
         AND: [
           // Text search (skipped for vault — content is encrypted)
           // Note: SQLite LIKE is case-insensitive for ASCII by default, so no mode needed

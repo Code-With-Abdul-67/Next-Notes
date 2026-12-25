@@ -84,12 +84,15 @@ function del(id: string) {
 
 describe("folder API", () => {
   it("lists only the current user's folders with no-store", async () => {
-    mocks.findMany.mockResolvedValueOnce([{ id: "f1", name: "Work" }]);
-    const response = await GET();
+    mocks.findMany.mockResolvedValueOnce([{ id: "f1", name: "Work", notes: [] }]);
+    const response = await GET(new Request("http://localhost/api/folders"));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(mocks.findMany).toHaveBeenCalledWith({
-      where: { userId: "u1" },
+      where: { userId: "u1", isArchived: false },
+      include: {
+        notes: { where: { isDeleted: false, isArchived: false }, select: { id: true } },
+      },
       orderBy: { updatedAt: "desc" },
     });
   });
@@ -194,6 +197,7 @@ describe("folder API", () => {
       name: "Work",
       encryptedName: null,
       color: null,
+      notes: [],
     });
     const response = await del("f1");
     expect(response.status).toBe(200);

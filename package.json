@@ -9,11 +9,14 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate deploy",
     "db:wipe-legacy": "node scripts/wipe-legacy-vault.mjs"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
+    "@hugeicons/core-free-icons": "^4.5.1",
+    "@hugeicons/react": "^1.1.11",
     "@next-auth/prisma-adapter": "^1.0.7",
     "@nextui-org/react": "^2.6.11",
     "@prisma/client": "^6.19.3",
@@ -22,6 +25,8 @@
     "cmdk": "^1.1.1",
     "framer-motion": "^12.40.0",
     "lucide-react": "^1.16.0",
+    "matter-js": "^0.20.0",
+    "motion": "^12.43.0",
     "next": "16.2.6",
     "next-auth": "^4.24.14",
     "nodemailer": "^7.0.13",
@@ -33,6 +38,7 @@
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.19",
     "@types/bcryptjs": "^2.4.6",
+    "@types/matter-js": "^0.20.2",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

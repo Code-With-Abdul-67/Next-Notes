@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Modal,
   ModalContent,
@@ -42,10 +42,14 @@ import {
   remainingSlots,
   removeApiKey,
   subscribeKeys,
-  maskKey,
   KeyStatusDot,
   type KeyStatus,
 } from "@/frontend/lib/nora";
+import KeyReveal from "@/frontend/components/reactbits/KeyReveal/KeyReveal";
+import ActivityRibbon from "@/frontend/components/reactbits/ActivityRibbon/ActivityRibbon";
+import { useThemeTokens } from "@/frontend/lib/useThemeTokens";
+import { useToast } from "@/frontend/components/ui/ToastProvider";
+import { getUsageSeries, getUsageByKey, subscribeUsage, type UsageRange } from "@/frontend/lib/noraUsage";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -84,6 +88,24 @@ export default function SettingsModal({
   const [keyAdded, setKeyAdded] = useState(false);
   const [keyStatuses, setKeyStatuses] = useState<KeyStatus[]>([]);
   const [checkingKeys, setCheckingKeys] = useState(false);
+
+  // Nora usage — read once on mount, then on every recorded sample.
+  const tokens = useThemeTokens();
+  const { addToast } = useToast();
+  const [usageRange, setUsageRange] = useState<UsageRange>("14d");
+  const [usageSeries, setUsageSeries] = useState<{ label: string; value: number }[]>([]);
+  const [usageByKey, setUsageByKey] = useState<{ keyIndex: number; tokens: number; requests: number }[]>([]);
+
+  useEffect(() => {
+    const syncUsage = () => {
+      setUsageSeries(getUsageSeries(usageRange));
+      setUsageByKey(getUsageByKey());
+    };
+    syncUsage();
+    return subscribeUsage(syncUsage);
+  }, [usageRange]);
+
+  const usageTotal = useMemo(() => usageSeries.reduce((sum, p) => sum + p.value, 0), [usageSeries]);
 
   useEffect(() => {
     const sync = () => {
@@ -544,6 +566,41 @@ export default function SettingsModal({
                       )}
                     </div>
 
+                    {/* Nora usage */}
+                    <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3 space-y-2">
+                      {usageTotal === 0 ? (
+                        <p className="text-[11px] text-white/35">No Nora usage yet — ask something in Nora AI.</p>
+                      ) : (
+                        <>
+                          <ActivityRibbon
+                            data={usageSeries}
+                            label="Nora usage"
+                            unit="tokens"
+                            color={tokens.accent}
+                            width={340}
+                            height={110}
+                            showGrid
+                            showDelta
+                            showRange
+                            rounded
+                          />
+                          {usageByKey.length > 0 && (
+                            <div className="space-y-0.5 pt-1">
+                              {usageByKey.map((k) => (
+                                <p key={k.keyIndex} className="text-[10px] text-white/40 font-mono">
+                                  Key {k.keyIndex + 1} · {k.tokens.toLocaleString()} tokens · {k.requests}{" "}
+                                  {k.requests === 1 ? "request" : "requests"}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                      <p className="text-[10px] text-white/30">
+                        Keys live only in this browser&apos;s localStorage.
+                      </p>
+                    </div>
+
                     {/* Imported keys list */}
                     {importedKeys.length > 0 ? (
                       <div className="space-y-1.5">
@@ -557,9 +614,21 @@ export default function SettingsModal({
                           >
                             <KeyRound size={12} className="text-accent shrink-0" />
                             <KeyStatusDot status={getKeyStatus(key)} />
-                            <span className="flex-1 min-w-0 font-mono text-xs text-white/70 truncate">
-                              {maskKey(key)}
-                            </span>
+                            <KeyReveal
+                              value={key}
+                              label={`SenseNova key ${i + 1}`}
+                              mode="toggle"
+                              hideAfter={8000}
+                              prefix={4}
+                              suffix={4}
+                              width={300}
+                              background="#0e1016"
+                              color={tokens.ink}
+                              accent={tokens.accent}
+                              copyable
+                              onCopy={() => addToast("success", "API key copied")}
+                              onCopyError={() => addToast("error", "Clipboard blocked — select and copy manually")}
+                            />
                             <span className="text-[10px] text-white/30 font-mono shrink-0">
                               slot {i + 1}
                             </span>

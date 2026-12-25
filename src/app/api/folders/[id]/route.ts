@@ -44,12 +44,14 @@ export async function PATCH(
       data.color !== undefined
         ? (typeof data.color === "string" && VALID_COLORS.has(data.color) ? data.color : null)
         : folder.color;
+    const isArchived =
+      data.isArchived !== undefined ? data.isArchived === true : folder.isArchived;
 
     validateFolderRecord({ name, encryptedName });
 
     const updated = await prisma.folder.update({
       where: { id },
-      data: { name, encryptedName, color },
+      data: { name, encryptedName, color, isArchived },
     });
     return noStore(NextResponse.json(updated));
   } catch (error) {
@@ -77,13 +79,19 @@ export async function DELETE(
   }
 
   try {
-    const folder = await prisma.folder.findUnique({ where: { id } });
+    const folder = await prisma.folder.findUnique({
+      where: { id },
+      include: { notes: { select: { id: true } } },
+    });
     if (!folder || folder.userId !== userId) {
       return noStore(NextResponse.json({ error: "Folder not found" }, { status: 404 }));
     }
 
+    const movedNoteIds = folder.notes.map((note) => note.id);
     await prisma.folder.delete({ where: { id } });
-    return noStore(NextResponse.json({ ok: true }));
+    return noStore(
+      NextResponse.json({ id: folder.id, name: folder.name, movedNoteIds })
+    );
   } catch (error) {
     console.error("Error deleting folder:", error);
     return noStore(NextResponse.json({ error: "Internal Server Error" }, { status: 500 }));

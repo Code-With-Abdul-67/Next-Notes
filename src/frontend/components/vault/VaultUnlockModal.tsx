@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Input, Modal, ModalBody, ModalContent, ModalHeader } from "@nextui-org/react";
 import { ArrowRight, Loader2, Lock } from "lucide-react";
 import { useVault } from "@/frontend/lib/vault/useVault";
-import Toast, { useToast } from "@/frontend/components/ui/Toast";
 
 interface VaultUnlockModalProps {
   isOpen: boolean;
@@ -21,7 +20,6 @@ export default function VaultUnlockModal({
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-  const { toasts, removeToast } = useToast();
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -44,7 +42,6 @@ export default function VaultUnlockModal({
 
   return (
     <>
-      <Toast toasts={toasts} onRemove={removeToast} />
       <Modal
         isOpen={isOpen}
         onOpenChange={(open) => {

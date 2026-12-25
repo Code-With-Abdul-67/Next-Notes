@@ -1,7 +1,11 @@
 "use client";
 
-import { Pin, Trash2, RotateCcw, Lock, Unlock, Calendar, Copy, Download, Folder as FolderIcon } from "lucide-react";
+import { Pin, Trash2, Lock, Unlock, Calendar, Copy, Download, Folder as FolderIcon, Check, MoreHorizontal } from "lucide-react";
 import { motion } from "framer-motion";
+import { useState } from "react";
+import HoldToDelete from "@/frontend/components/ui/HoldToDelete";
+import FuseButton from "@/frontend/components/reactbits/FuseButton/FuseButton";
+import { useThemeTokens } from "@/frontend/lib/useThemeTokens";
 
 export type NoteColor = "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "pink" | null;
 
@@ -14,6 +18,8 @@ interface Note {
   isPinned: boolean;
   isLocked: boolean;
   isDeleted: boolean;
+  isArchived?: boolean;
+  folderId?: string | null;
   updatedAt: string;
   createdAt?: string;
 }
@@ -28,7 +34,13 @@ interface NoteCardProps {
   onDuplicate?: (id: string) => void;
   onExport?: (id: string, format: "md" | "txt") => void;
   folderName?: string;
-  view: "all" | "vault" | "bin";
+  onMoveToFolder?: (id: string, folderId: string | null) => void;
+  folders?: { id: string; name: string }[];
+  onArchive?: (note: Note) => void;
+  onUnarchive?: (note: Note) => void;
+  /** Fires when the archive fuse burns out — the caller shows the Undo toast. */
+  onArchiveSettled?: (note: Note) => void;
+  view: "all" | "vault" | "bin" | "archive" | "folder";
 }
 
 // Color accent map — border top + subtle background tint
@@ -64,10 +76,14 @@ function IconBtn({
 }
 
 export default function NoteCard({
-  note, onEdit, onPinToggle, onLockToggle, onDeleteToggle, onDeletePermanent, onDuplicate, onExport, folderName, view,
+  note, onEdit, onPinToggle, onLockToggle, onDeleteToggle, onDeletePermanent, onDuplicate, onExport,
+  folderName, onMoveToFolder, folders = [], onArchive, onUnarchive, onArchiveSettled, view,
 }: NoteCardProps) {
+  const tokens = useThemeTokens();
+  const [moveOpen, setMoveOpen] = useState(false);
+  const currentFolder = note.folderId ?? null;
   const formattedDate = new Date(note.updatedAt).toLocaleDateString(undefined, {
-    month: "short", day: "numeric", year: "numeric",
+    month: "short", day: "numeric",
   });
   const formattedTime = new Date(note.updatedAt).toLocaleTimeString(undefined, {
     hour: "2-digit", minute: "2-digit", hour12: true,
@@ -104,6 +120,7 @@ export default function NoteCard({
   return (
     <motion.div
       layout
+      className="relative"
       initial={{ opacity: 0, scale: 0.92, y: 10 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.90, y: 15, transition: { duration: 0.2 } }}
@@ -177,7 +194,75 @@ export default function NoteCard({
             {displayPreview}
           </p>
 
-          {/* Footer */}
+          {/* Footer — the bin gets its own two-row layout: hold-to-delete needs the width */}
+          {view === "archive" ? (
+            <div
+              className="flex flex-col gap-2 bg-black/10 border-t border-white/5 py-2.5 px-4 mt-2"
+              onClick={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-1.5 text-[10px] text-white/40">
+                <Calendar size={11} className="text-white/30" />
+                <span className="whitespace-nowrap">{fullTimestamp}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                {onUnarchive && (
+                  <FuseButton
+                    label="Restore"
+                    doneLabel="Restored"
+                    undoLabel="Undo"
+                    size="sm"
+                    radius={10}
+                    fuse="bottom"
+                    fuseThickness={1.5}
+                    undoWindow={4000}
+                    commitOn="press"
+                    color={tokens.ink}
+                    background={tokens.panelBg}
+                    fuseColor={tokens.accent}
+                    onCommit={() => onUnarchive(note)}
+                    onUndo={() => onArchive?.(note)}
+                  />
+                )}
+                {onDeleteToggle && (
+                  <HoldToDelete
+                    label="Delete"
+                    doneLabel="Moved"
+                    onConfirm={() => onDeleteToggle(note.id, false)}
+                  />
+                )}
+              </div>
+            </div>
+          ) : view === "bin" ? (
+            <div
+              className="flex flex-col gap-2 bg-black/10 border-t border-white/5 py-2.5 px-4 mt-2"
+              onClick={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-1.5 text-[10px] text-white/40">
+                <Calendar size={11} className="text-white/30" />
+                <span className="whitespace-nowrap">{fullTimestamp}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                {onDeleteToggle && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteToggle(note.id, note.isDeleted)}
+                    className="text-xs font-medium text-white/50 hover:text-white transition-colors"
+                  >
+                    Recover
+                  </button>
+                )}
+                {onDeletePermanent && (
+                  <HoldToDelete
+                    label="Hold to delete"
+                    doneLabel="Deleted"
+                    onConfirm={() => onDeletePermanent(note.id)}
+                  />
+                )}
+              </div>
+            </div>
+          ) : (
           <div
             className="flex justify-between items-center bg-black/10 border-t border-white/5 py-2 px-4 mt-2"
             onClick={(e) => e.stopPropagation()}
@@ -186,7 +271,7 @@ export default function NoteCard({
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-1.5 text-[10px] text-white/40 transition-colors duration-300 group-hover:text-accent">
                 <Calendar size={11} className="text-white/30 transition-colors duration-300 group-hover:text-accent" />
-                <span>{fullTimestamp}</span>
+                <span className="whitespace-nowrap">{fullTimestamp}</span>
               </div>
               {!note.isLocked && wordCount > 0 && (
                 <span className="text-[10px] text-white/25">
@@ -196,28 +281,6 @@ export default function NoteCard({
             </div>
 
             <div className="flex items-center gap-0.5">
-              {view === "bin" ? (
-                <>
-                  {onDeleteToggle && (
-                    <IconBtn
-                      label="Recover note"
-                      onClick={() => onDeleteToggle(note.id, note.isDeleted)}
-                      className="text-white/30 hover:text-accent hover:bg-accent-soft"
-                    >
-                      <RotateCcw size={13} />
-                    </IconBtn>
-                  )}
-                  {onDeletePermanent && (
-                    <IconBtn
-                      label="Delete permanently"
-                      onClick={() => onDeletePermanent(note.id)}
-                      className="text-white/30 hover:text-red-400 hover:bg-red-500/10"
-                    >
-                      <Trash2 size={13} />
-                    </IconBtn>
-                  )}
-                </>
-              ) : (
                 <>
                   {onExport && !note.isLocked && (
                     <IconBtn
@@ -237,6 +300,15 @@ export default function NoteCard({
                       <Copy size={13} />
                     </IconBtn>
                   )}
+                  {(onMoveToFolder || onArchive) && !note.isLocked && (
+                    <IconBtn
+                      label="More actions"
+                      onClick={() => setMoveOpen((v) => !v)}
+                      className="text-white/20 hover:text-accent hover:bg-accent-soft"
+                    >
+                      <MoreHorizontal size={14} />
+                    </IconBtn>
+                  )}
                   {onDeleteToggle && (
                     <IconBtn
                       label="Move to recycle bin"
@@ -247,11 +319,68 @@ export default function NoteCard({
                     </IconBtn>
                   )}
                 </>
-              )}
             </div>
           </div>
+          )}
         </div>
       </div>
+
+      {moveOpen && (onMoveToFolder || onArchive) && (
+        <>
+          <div className="fixed inset-0 z-20" onClick={() => setMoveOpen(false)} />
+          <div
+            role="menu"
+            className="absolute right-2 bottom-14 z-30 glass-panel border border-white/10 rounded-xl p-1 min-w-[190px] max-h-64 overflow-y-auto shadow-xl"
+          >
+            {onMoveToFolder && folders.length > 0 && (
+              <>
+                <p className="px-3 py-1.5 text-[10px] uppercase tracking-widest text-white/25">Move to folder</p>
+                <button
+                  role="menuitem"
+                  onClick={() => { setMoveOpen(false); if (currentFolder !== null) onMoveToFolder(note.id, null); }}
+                  className="w-full flex items-center gap-2 text-left px-3 py-2 rounded-lg text-xs font-medium text-white/60 hover:text-white hover:bg-white/5 transition-colors"
+                >
+                  <span className="flex-1">No folder</span>
+                  {currentFolder === null && <Check size={12} className="text-accent" />}
+                </button>
+                {folders.map((folder) => (
+                  <button
+                    key={folder.id}
+                    role="menuitem"
+                    onClick={() => { setMoveOpen(false); if (currentFolder !== folder.id) onMoveToFolder(note.id, folder.id); }}
+                    className="w-full flex items-center gap-2 text-left px-3 py-2 rounded-lg text-xs font-medium text-white/60 hover:text-white hover:bg-white/5 transition-colors"
+                  >
+                    <span className="flex-1 truncate">{folder.name}</span>
+                    {currentFolder === folder.id && <Check size={12} className="text-accent" />}
+                  </button>
+                ))}
+              </>
+            )}
+
+            {onArchive && (
+              <div className={onMoveToFolder && folders.length > 0 ? "px-1 pt-1 pb-0.5 border-t border-white/5 mt-1" : "px-1 py-0.5"}>
+                <FuseButton
+                  label="Archive"
+                  undoLabel="Undo"
+                  doneLabel="Archived"
+                  size="sm"
+                  radius={10}
+                  fuse="bottom"
+                  fuseThickness={1.5}
+                  undoWindow={4000}
+                  commitOn="press"
+                  color={tokens.ink}
+                  background={tokens.panelBg}
+                  fuseColor={tokens.accent}
+                  onCommit={() => onArchive(note)}
+                  onUndo={() => onUnarchive?.(note)}
+                  onFuseEnd={() => onArchiveSettled?.(note)}
+                />
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </motion.div>
   );
 }

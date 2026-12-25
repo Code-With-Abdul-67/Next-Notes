@@ -1,67 +1,156 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
-import {
-  Bot,
-  Send,
-  Loader2,
-  Sparkles,
-  Wand2,
-} from "lucide-react";
-import {
-  NORA_MODEL,
-  askNora,
-  runNotesAction,
-} from "@/frontend/lib/nora";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Bot, Sparkles, Wand2, FileText } from "lucide-react";
+import PromptBar from "@/frontend/components/reactbits/PromptBar/PromptBar";
+import type { PromptBarSource } from "@/frontend/components/reactbits/PromptBar/PromptBar";
+import LatticeLoader from "@/frontend/components/reactbits/LatticeLoader/LatticeLoader";
+import { NORA_MODEL, askNora, runNotesAction } from "@/frontend/lib/nora";
+import { useThemeTokens } from "@/frontend/lib/useThemeTokens";
+import { useToast } from "@/frontend/components/ui/ToastProvider";
 
 interface Message {
   role: "user" | "assistant";
   text: string;
 }
 
+interface NoteRow {
+  id: string;
+  title: string;
+  content: string;
+  tags?: string;
+  isLocked: boolean;
+}
+
+type NoraStatus = "working" | "done" | "error";
+
+const MAX_SOURCES = 20;
+
 export default function NoraSection() {
+  const tokens = useThemeTokens();
+  const { addToast } = useToast();
+
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [sources, setSources] = useState<PromptBarSource[]>([]);
+  const [status, setStatus] = useState<NoraStatus>("working");
+  const [loaderVisible, setLoaderVisible] = useState(false);
+
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, loaderVisible]);
 
-  const send = async () => {
-    const prompt = input.trim();
-    if (!prompt || sending) return;
-    setMessages((m) => [...m, { role: "user", text: prompt }]);
-    setInput("");
+  // Note sources for @ mentions — the API already excludes locked notes.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/notes")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: NoteRow[]) => {
+        if (cancelled || !Array.isArray(data)) return;
+        setSources(
+          data.slice(0, MAX_SOURCES).map((n) => ({
+            key: n.id,
+            name: n.title || "Untitled",
+            // The id disambiguates two notes that share a title.
+            description: `${(n.content || n.tags || "").slice(0, 48).trim()} · ${n.id.slice(0, 6)}`,
+            // PromptBar always renders row.icon for the @ menu — it must not be undefined.
+            icon: <FileText size={14} />,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => () => { if (doneTimer.current) clearTimeout(doneTimer.current); }, []);
+
+  /** @mentions are resolved by title; the most recently updated note wins a tie. */
+  const resolveMentions = (text: string): string[] => {
+    const lower = text.toLowerCase();
+    const ids: string[] = [];
+    const seenNames = new Set<string>();
+    for (const source of sources) {
+      const name = source.name.toLowerCase();
+      if (seenNames.has(name)) continue;
+      if (lower.includes(`@${name}`)) {
+        seenNames.add(name);
+        ids.push(source.key);
+      }
+    }
+    return ids.slice(0, 10);
+  };
+
+  const beginWork = () => {
+    if (doneTimer.current) clearTimeout(doneTimer.current);
+    setStatus("working");
+    setLoaderVisible(true);
     setSending(true);
+  };
+
+  const finishWork = (next: "done" | "error") => {
+    setStatus(next);
+    setSending(false);
+    if (next === "done") {
+      doneTimer.current = setTimeout(() => setLoaderVisible(false), 1500);
+    }
+    // On error the loader stays visible until the next request.
+  };
+
+  const send = async (text: string) => {
+    const prompt = text.trim();
+    if (!prompt || sending) return;
+
+    const noteIds = resolveMentions(prompt);
+    setMessages((m) => [...m, { role: "user", text: prompt }]);
+    beginWork();
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
-      const { reply } = await askNora(prompt);
+      const { reply } = await askNora(prompt, { noteIds, signal: controller.signal });
       setMessages((m) => [...m, { role: "assistant", text: reply }]);
+      finishWork("done");
     } catch (e) {
+      const name = (e as Error)?.name;
       const msg = e instanceof Error ? e.message : String(e);
-      setMessages((m) => [...m, { role: "assistant", text: `⚠️ ${msg}` }]);
+      if (name === "AbortError") {
+        setMessages((m) => [...m, { role: "assistant", text: "⏹ Stopped." }]);
+        finishWork("done");
+      } else {
+        setMessages((m) => [...m, { role: "assistant", text: `⚠️ ${msg}` }]);
+        finishWork("error");
+        addToast("error", "Nora request failed", { description: msg });
+      }
     } finally {
-      setSending(false);
+      abortRef.current = null;
     }
   };
 
   const runTemplate = async (action: "summarize" | "grammar") => {
     if (sending) return;
-    const label =
-      action === "summarize" ? "Summarize all notes" : "Fix grammar in notes";
+    const label = action === "summarize" ? "Summarize all notes" : "Fix grammar in notes";
     setMessages((m) => [...m, { role: "user", text: label }]);
-    setSending(true);
+    beginWork();
     try {
       const { reply } = await runNotesAction(action);
       setMessages((m) => [...m, { role: "assistant", text: reply }]);
+      finishWork("done");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setMessages((m) => [...m, { role: "assistant", text: `⚠️ ${msg}` }]);
-    } finally {
-      setSending(false);
+      finishWork("error");
+      addToast("error", "Nora request failed", { description: msg });
     }
   };
+
+  const handleStop = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
 
   return (
     <div className="max-w-3xl mx-auto w-full space-y-6 pb-24 md:pb-16">
@@ -92,7 +181,7 @@ export default function NoraSection() {
         </div>
 
         <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1">
-          {messages.length === 0 && (
+          {messages.length === 0 && !loaderVisible && (
             <p className="text-xs text-white/35 italic py-2">
               Ask Nora anything, or use a template below — she answers using
               the first healthy SenseNova key in the ladder. Add your keys in
@@ -115,12 +204,24 @@ export default function NoraSection() {
               </div>
             </div>
           ))}
-          {sending && (
+
+          {loaderVisible && (
             <div className="flex justify-start">
-              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl rounded-bl-md bg-white/[0.05] border border-white/10 text-xs text-white/50">
-                <Loader2 size={13} className="animate-spin text-accent" />
-                Nora is thinking…
-              </div>
+              <LatticeLoader
+                status={status}
+                label="Thinking"
+                doneLabel="Answered in"
+                errorLabel="Failed after"
+                pattern="orbit"
+                grid={3}
+                showTimer
+                color={tokens.accent}
+                doneColor="#22c55e"
+                errorColor="#ef4444"
+                fontSize={13}
+                glow
+                glowColor={tokens.accent}
+              />
             </div>
           )}
           <div ref={chatEndRef} />
@@ -148,24 +249,24 @@ export default function NoraSection() {
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && send()}
-            placeholder="Ask Nora…"
-            disabled={sending}
-            className="flex-1 h-11 rounded-xl glass-input px-4 text-sm text-white placeholder:text-white/25 outline-none focus:border-accent border border-white/10 transition-colors"
+        <div className="flex justify-center">
+          <PromptBar
+            placeholder="Ask Nora…  (@ to reference a note)"
+            sources={sources}
+            models={[{ key: NORA_MODEL, name: "SenseNova 6.8 Flash Lite", tag: "default" }]}
+            defaultModel={NORA_MODEL}
+            efforts={[]}
+            busy={sending}
+            onSend={(text) => { void send(text); }}
+            onStop={handleStop}
+            background={tokens.panelBg}
+            color={tokens.ink}
+            menuBackground={tokens.panelBg}
+            sparkColor={tokens.accent}
+            width={672}
+            radius={18}
+            maxRows={6}
           />
-          <button
-            onClick={send}
-            disabled={sending || !input.trim()}
-            className="h-11 px-4 rounded-xl bg-accent text-white text-sm font-semibold shadow-lg hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-          >
-            {sending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-            Send
-          </button>
         </div>
       </div>
     </div>

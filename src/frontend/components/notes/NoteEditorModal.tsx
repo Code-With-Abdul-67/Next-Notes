@@ -3,11 +3,16 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Input, Textarea } from "@nextui-org/react";
-import { Pin, Lock, Unlock, Loader2, Save, Eye, EyeOff, Palette, Download, Tag, X, FileText, ChevronDown, Folder } from "lucide-react";
+import { Pin, Lock, Unlock, Loader2, Save, Eye, EyeOff, Palette, Download, Tag, X, FileText, ChevronDown, Folder, Wand2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { NoteColor } from "./NoteCard";
 import type { FolderOption } from "@/frontend/lib/vault/folder";
+import RewriteDiff from "@/frontend/components/reactbits/RewriteDiff/RewriteDiff";
+import LatticeLoader from "@/frontend/components/reactbits/LatticeLoader/LatticeLoader";
+import { rewriteText } from "@/frontend/lib/nora";
+import { useThemeTokens } from "@/frontend/lib/useThemeTokens";
+import { useToast } from "@/frontend/components/ui/ToastProvider";
 
 interface Note {
   id: string;
@@ -18,6 +23,7 @@ interface Note {
   isPinned: boolean;
   isLocked: boolean;
   isDeleted: boolean;
+  isArchived?: boolean;
   folderId?: string | null;
 }
 
@@ -136,6 +142,12 @@ export default function NoteEditorModal({
   // Tracks whether the user actually changed anything since opening the note.
   // Autosave only runs after a real edit, never on open (see triggerAutoSave).
   const [dirty, setDirty] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [suggestion, setSuggestion] = useState<string | null>(null);
+  const [pendingEdits, setPendingEdits] = useState(0);
+  const tokens = useThemeTokens();
+  const { addToast } = useToast();
   const isNewNote = !note;
   const { data: session } = useSession();
   const userId = (session?.user as { id?: string } | undefined)?.id;
@@ -187,6 +199,9 @@ export default function NoteEditorModal({
       setShowColorPicker(false);
       setShowTemplates(false);
       setDirty(false);
+      setDiffOpen(false);
+      setSuggestion(null);
+      setChecking(false);
     }, 0);
   }, [note, isOpen, defaultLocked, defaultFolderId, currentDraftKey, userId]);
 
@@ -284,6 +299,36 @@ export default function NoteEditorModal({
     setShowTemplates(false);
   };
 
+  /** Spell/grammar pass through Nora — the diff is the only thing that writes back. */
+  const handleCheckWriting = async () => {
+    if (content.trim().length < 40) {
+      addToast("error", "Note is too short to check");
+      return;
+    }
+    if (content.length > 4000) {
+      addToast("error", "Trim the note to 4,000 characters to check it");
+      return;
+    }
+    setChecking(true);
+    setSuggestion(null);
+    setPendingEdits(0);
+    setDiffOpen(true);
+    try {
+      const { suggestion: next } = await rewriteText(content);
+      if (!next) {
+        addToast("success", "No changes suggested");
+        setDiffOpen(false);
+        return;
+      }
+      setSuggestion(next);
+    } catch (e) {
+      addToast("error", e instanceof Error ? e.message : "Could not check this note");
+      setDiffOpen(false);
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
   const charCount = content.length;
 
@@ -343,6 +388,22 @@ export default function NoteEditorModal({
                       </>
                     )}
                   </div>
+                )}
+
+                {/* Check writing (spell/grammar) */}
+                {!isLocked && (
+                  <button
+                    type="button"
+                    aria-label="Check writing"
+                    title="Check spelling and grammar with Nora"
+                    onClick={() => void handleCheckWriting()}
+                    disabled={checking}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-200 disabled:opacity-40 ${
+                      diffOpen ? "text-accent bg-accent-soft" : "text-white/30 hover:text-white hover:bg-white/5"
+                    }`}
+                  >
+                    {checking ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
+                  </button>
                 )}
 
                 {/* Export */}
@@ -516,6 +577,64 @@ export default function NoteEditorModal({
                   ))}
                 </select>
               </div>
+
+              {/* Suggested fixes — the diff is the only writer of the accepted text */}
+              {diffOpen && (
+                <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                  {checking || !suggestion ? (
+                    <div className="flex flex-col items-center gap-2 py-3">
+                      <LatticeLoader
+                        status={checking ? "working" : "error"}
+                        label="Checking"
+                        doneLabel="Checked in"
+                        errorLabel="Failed after"
+                        color={tokens.accent}
+                        doneColor="#22c55e"
+                        errorColor="#ef4444"
+                        fontSize={13}
+                        glow
+                        glowColor={tokens.accent}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between px-1 pb-2">
+                        <span className="text-[11px] text-white/40">
+                          {pendingEdits > 0 ? `${pendingEdits} edit${pendingEdits === 1 ? "" : "s"} left` : "All edits decided"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => { setDiffOpen(false); setSuggestion(null); }}
+                          className="text-[11px] text-white/40 hover:text-white transition-colors"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                      <RewriteDiff
+                        original={content}
+                        suggestion={suggestion}
+                        title="Suggested fixes"
+                        fontSize={14}
+                        width={640}
+                        radius={16}
+                        surfaceColor={tokens.cardBg}
+                        color={tokens.ink}
+                        addedColor="#70e1ac"
+                        removedColor="#fc8d92"
+                        strikeThrough
+                        onChange={(_text, remaining) => setPendingEdits(remaining)}
+                        onComplete={(text) => {
+                          setContent(text);
+                          setDirty(true);
+                          setDiffOpen(false);
+                          setSuggestion(null);
+                          addToast("success", "Nora applied your accepted fixes");
+                        }}
+                      />
+                    </>
+                  )}
+                </div>
+              )}
 
               {previewMode ? (
                 <div className="min-h-[200px] max-h-[400px] overflow-y-auto rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3">

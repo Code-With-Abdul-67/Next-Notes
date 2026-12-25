@@ -11,19 +11,29 @@ import {
 } from "@/backend/lib/folders";
 import { UUID_RE, VALID_COLORS } from "@/backend/lib/notes";
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session || !session.user) {
     return noStore(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   }
 
   const userId = (session.user as { id: string }).id;
+  const { searchParams } = new URL(request.url);
+  const isArchived = searchParams.get("archived") === "true";
+
   try {
     const folders = await prisma.folder.findMany({
-      where: { userId },
+      where: { userId, isArchived },
+      include: {
+        notes: { where: { isDeleted: false, isArchived: false }, select: { id: true } },
+      },
       orderBy: { updatedAt: "desc" },
     });
-    return noStore(NextResponse.json(folders));
+    return noStore(
+      NextResponse.json(
+        folders.map(({ notes, ...folder }) => ({ ...folder, noteCount: notes.length }))
+      )
+    );
   } catch (error) {
     console.error("Error fetching folders:", error);
     return noStore(NextResponse.json({ error: "Internal Server Error" }, { status: 500 }));

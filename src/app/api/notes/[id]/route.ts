@@ -36,6 +36,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     const body = await request.json();
     const { isPinned, isDeleted } = body;
 
+
     const title = typeof body.title === "string"
       ? body.title.slice(0, MAX_TITLE_LENGTH)
       : note.title;
@@ -83,6 +84,8 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
           isPinned: isPinned !== undefined ? isPinned === true : note.isPinned,
           isDeleted: isDeleted !== undefined ? isDeleted === true : note.isDeleted,
           isLocked: nextLocked,
+          isArchived:
+            body.isArchived !== undefined ? body.isArchived === true : note.isArchived,
           color,
           tags,
           folderId,

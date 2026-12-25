@@ -1,16 +1,17 @@
 "use client";
 
-import { Folder, Lock, Trash2, LogOut, Plus, ChevronLeft, ChevronRight, Menu, UserX, AlertTriangle, CheckSquare, Settings, Bot } from "lucide-react";
+import { Folder, Lock, Trash2, LogOut, Plus, ChevronLeft, ChevronRight, Menu, UserX, AlertTriangle, CheckSquare, Settings, Bot, Archive } from "lucide-react";
 import { Button, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem } from "@nextui-org/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { signOut } from "next-auth/react";
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import ConfirmationModal from "@/frontend/components/ui/ConfirmationModal";
+import type { FolderSummary, View } from "@/frontend/lib/views";
 
 interface SidebarProps {
-  currentView: "all" | "vault" | "bin" | "todos" | "nora";
-  onViewChange: (view: "all" | "vault" | "bin" | "todos" | "nora") => void;
+  currentView: View;
+  onViewChange: (view: View) => void;
   onNewNote: () => void;
   onOpenSettings: () => void;
   user: {
@@ -20,7 +21,11 @@ interface SidebarProps {
   hasVault: boolean;
   onDeleteVault: () => void;
   onDeleteAccount?: () => void;
-  noteCounts?: { all: number; vault: number; bin: number; todos?: number; nora?: number };
+  noteCounts?: { all: number; vault: number; bin: number; todos?: number; nora?: number; archive?: number };
+  folders?: FolderSummary[];
+  activeFolderId?: string | null;
+  onOpenFolder?: (id: string) => void;
+  onNewFolder?: () => void;
 }
 
 const NAV_ITEMS = [
@@ -61,6 +66,15 @@ const NAV_ITEMS = [
     sheenColor: "via-white/[0.06]",
   },
   {
+    id: "archive" as const,
+    label: "Archive",
+    icon: Archive,
+    activeClass: "bg-amber-500/10 text-amber-300 border-amber-500/20",
+    hoverClass: "hover:bg-amber-500/10 hover:text-amber-200 hover:border-amber-500/10",
+    iconActive: "text-amber-400",
+    sheenColor: "via-amber-400/[0.10]",
+  },
+  {
     id: "bin" as const,
     label: "Recycle Bin",
     icon: Trash2,
@@ -91,9 +105,9 @@ function useIsMd() {
 // ─── Shared sidebar body ──────────────────────────────────────────────────────
 
 interface SidebarContentProps {
-  currentView: "all" | "vault" | "bin" | "todos" | "nora";
+  currentView: View;
   isCollapsed: boolean;
-  onNavClick: (view: "all" | "vault" | "bin" | "todos" | "nora") => void;
+  onNavClick: (view: View) => void;
   onNewNote: () => void;
   onOpenSettings: () => void;
   user: { name?: string | null; email?: string | null };
@@ -101,7 +115,11 @@ interface SidebarContentProps {
   onDeleteVault: () => void;
   onDeleteAccount?: () => void;
   onLogout: () => void;
-  noteCounts?: { all: number; vault: number; bin: number; todos?: number; nora?: number };
+  noteCounts?: { all: number; vault: number; bin: number; todos?: number; nora?: number; archive?: number };
+  folders?: FolderSummary[];
+  activeFolderId?: string | null;
+  onOpenFolder?: (id: string) => void;
+  onNewFolder?: () => void;
 }
 
 function SidebarContent({
@@ -116,6 +134,10 @@ function SidebarContent({
   onDeleteAccount,
   onLogout,
   noteCounts,
+  folders = [],
+  activeFolderId,
+  onOpenFolder,
+  onNewFolder,
 }: SidebarContentProps) {
   const initials = (user.name || "U")
     .split(" ")
@@ -187,6 +209,50 @@ function SidebarContent({
             );
           })}
         </nav>
+
+        {/* Folders */}
+        {(folders.length > 0 || !isCollapsed) && (
+          <div className="px-1 space-y-1">
+            <div className={`flex items-center ${isCollapsed ? "justify-center" : "justify-between"} px-2`}>
+              {!isCollapsed && (
+                <span className="text-[10px] uppercase tracking-widest text-white/25 font-semibold">Folders</span>
+              )}
+              <button
+                type="button"
+                onClick={onNewFolder}
+                aria-label="New folder"
+                title="New folder"
+                className="w-6 h-6 rounded-md flex items-center justify-center text-white/30 hover:text-white hover:bg-white/5 transition-colors"
+              >
+                <Plus size={13} />
+              </button>
+            </div>
+            {folders.map((folder) => {
+              const isActive = currentView === "folder" && activeFolderId === folder.id;
+              return (
+                <button
+                  key={folder.id}
+                  type="button"
+                  onClick={() => onOpenFolder?.(folder.id)}
+                  title={isCollapsed ? folder.name : undefined}
+                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
+                    isActive
+                      ? "bg-accent-soft text-accent border-accent"
+                      : "text-white/60 border-transparent hover:bg-white/5 hover:text-white"
+                  } ${isCollapsed ? "justify-center px-0" : ""}`}
+                >
+                  <Folder size={16} className="shrink-0" />
+                  {!isCollapsed && <span className="truncate">{folder.name}</span>}
+                  {!isCollapsed && folder.noteCount > 0 && (
+                    <span className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded-full min-w-[18px] text-center bg-white/8 text-white/35">
+                      {folder.noteCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Settings trigger */}
@@ -218,6 +284,10 @@ export default function Sidebar({
   onDeleteVault,
   onDeleteAccount,
   noteCounts,
+  folders,
+  activeFolderId,
+  onOpenFolder,
+  onNewFolder,
 }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -225,7 +295,7 @@ export default function Sidebar({
 
   const isMd = useIsMd();
 
-  const handleNavClick = (view: "all" | "vault" | "bin" | "todos" | "nora") => {
+  const handleNavClick = (view: View) => {
     onViewChange(view);
     setMobileOpen(false);
   };
@@ -242,6 +312,10 @@ export default function Sidebar({
     onDeleteAccount,
     onLogout: () => setLogoutConfirmOpen(true),
     noteCounts,
+    folders,
+    activeFolderId,
+    onOpenFolder,
+    onNewFolder,
   };
 
   return (

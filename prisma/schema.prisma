@@ -40,7 +40,7 @@ model User {
   email         String?   @unique
   emailVerified DateTime?
   image         String?
-  themeConfig   String?   @db.Text // JSON string for Discord Nitro-style custom theme settings
+  themeConfig   String?   @db.Text
   accounts      Account[]
   sessions      Session[]
   notes         Note[]
@@ -49,13 +49,28 @@ model User {
   vault         Vault?
 }
 
+model Folder {
+  id            String   @id
+  name          String   @db.Text
+  encryptedName String?  @db.Text
+  color         String?
+  isArchived    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notes         Note[]
+
+  @@index([userId, isArchived])
+}
+
 model Note {
   id            String   @id @default(cuid())
   title         String
   content       String   @db.Text
   encryptedData String?  @db.Text
-  color         String?  // Optional color accent: "red" | "blue" | "green" | "yellow" | "purple" | null
-  tags          String   @default("")  // Comma-separated tag list e.g. "work,personal"
+  color         String?
+  tags          String   @default("")
   isPinned      Boolean  @default(false)
   isLocked      Boolean  @default(false)
   isDeleted     Boolean  @default(false)
@@ -70,28 +85,13 @@ model Note {
   @@index([userId, folderId, isArchived])
 }
 
-model Folder {
-  id            String   @id
-  name          String   @db.Text // Plaintext name for non-vault folders; empty for vault folders
-  encryptedName String?  @db.Text // v2 ciphertext for vault folders; null for plaintext folders
-  color         String?
-  isArchived    Boolean  @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  notes         Note[]
-
-  @@index([userId, isArchived])
-}
-
 model Todo {
   id          String    @id @default(cuid())
   title       String
   description String?   @db.Text
   isCompleted Boolean   @default(false)
   isDeleted   Boolean   @default(false)
-  priority    String    @default("medium") // low, medium, high, urgent
+  priority    String    @default("medium")
   dueDate     DateTime?
   tags        String    @default("")
   order       Int       @default(0)
