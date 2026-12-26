@@ -200,6 +200,10 @@ The old server-side vault password is removed in stages. Take a verified backup 
 
 The wipe deletes only confirmed legacy v1 rows: valid base64 of at least 44 bytes, no NXV header, and empty title/content. It also removes confirmed v1 rows that the legacy bin flow unlocked. It refuses if any `Vault` row, any new-format (NXV) note, or any unknown locked/ciphertext row exists. The apply step requires `VAULT_MIGRATION_MODE=1`, an explicit `--apply`, and a matching `--database`. Re-running is safe. The destructive wipe integration test runs only when `WIPE_INTEGRATION_DB` is set to a disposable URL; plain `pnpm test` skips it. The `20261224000100_otp_purposes` migration deletes legacy verification codes and drops `VerificationCode.code`; it is a breaking change for the old app.
 
+### Vercel builds
+
+`vercel.json` runs `pnpm vercel-build`. On a production Vercel deployment it applies pending Prisma migrations with the direct (non-pooled) database URL before building the app. Preview deployments skip migrations, and local or CI `pnpm build` stays DDL-free. Set `POSTGRES_URL_NON_POOLING` or `notes_db_PRISMA_DATABASE_URL` in the Vercel project. For a non-Vercel deployment, run `pnpm db:migrate` yourself.
+
 ## 🐛 Known Behaviour
 
 - **Vault recovery keeps notes** — the recovery key rewraps the same DEK, and a password change keeps the old wrap for 7 days. There is no password reset: losing both the password and the recovery key makes vault notes unrecoverable. The server never sees the password or plaintext.

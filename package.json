@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build --webpack",
+    "vercel-build": "prisma generate && node scripts/vercel-migrate.mjs && next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",

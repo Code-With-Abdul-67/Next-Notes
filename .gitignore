@@ -47,5 +47,8 @@ next-env.d.ts
 /check_schema.js
 /eslint_report.txt
 
+# local database backups (production data, never commit)
+/backups/
+
 # npm lockfile is not used; pnpm-lock.yaml is the source of truth
 /package-lock.json
