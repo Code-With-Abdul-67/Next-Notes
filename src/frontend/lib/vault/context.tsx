@@ -24,7 +24,6 @@ import {
   validateKdfParams,
   validatePasswordStrength,
   verifyDek,
-  wrapDekWithRecoveryKey,
   type KdfParams,
 } from "@/frontend/lib/crypto/keys";
 import { challengeMessage, endpointDigest } from "./proof";
@@ -448,8 +447,11 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
         AAD.vaultDek(userId, canonicalKdf(kdf))
       );
       const newRecovery = await generateRecoveryKey();
-      const newRecoveryWrap = await wrapDekWithRecoveryKey(
-        recoveredDek,
+      const newRecoveryWrap = await rewrapDek(
+        metadata.recoveryWrappedDek,
+        metadata.recoveryIv,
+        recoveryKeyCrypto,
+        AAD.recoveryDek(userId),
         newRecovery.key,
         AAD.recoveryDek(userId)
       );
@@ -470,8 +472,8 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
         canonicalKdf(kdf),
         newWrap.wrappedDek,
         newWrap.wrappedDekIv,
-        newRecoveryWrap.recoveryWrappedDek,
-        newRecoveryWrap.recoveryIv,
+        newRecoveryWrap.wrappedDek,
+        newRecoveryWrap.wrappedDekIv,
         "ROTATE_VAULT_KEY",
       ]);
       const signature = await signChallenge(
@@ -490,8 +492,8 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
           kdf,
           wrappedDek: newWrap.wrappedDek,
           wrappedDekIv: newWrap.wrappedDekIv,
-          recoveryWrappedDek: newRecoveryWrap.recoveryWrappedDek,
-          recoveryIv: newRecoveryWrap.recoveryIv,
+          recoveryWrappedDek: newRecoveryWrap.wrappedDek,
+          recoveryIv: newRecoveryWrap.wrappedDekIv,
           confirm: "ROTATE_VAULT_KEY",
         }),
       });
@@ -510,8 +512,8 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
               previousWrappedDekIv: current.wrappedDekIv,
               wrappedDek: newWrap.wrappedDek,
               wrappedDekIv: newWrap.wrappedDekIv,
-              recoveryWrappedDek: newRecoveryWrap.recoveryWrappedDek,
-              recoveryIv: newRecoveryWrap.recoveryIv,
+              recoveryWrappedDek: newRecoveryWrap.wrappedDek,
+              recoveryIv: newRecoveryWrap.wrappedDekIv,
               wrapChangedAt: new Date().toISOString(),
             }
           : current

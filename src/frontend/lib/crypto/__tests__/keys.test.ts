@@ -171,6 +171,38 @@ describe("vault key hierarchy", () => {
     expect(await verifyDek(unwrapped, verifier, AAD.vaultVerifier("user-1"))).toBe(true);
   }, 30_000);
 
+  it("rewraps the DEK from the old recovery key to a new recovery key", async () => {
+    const recoveryAad = AAD.recoveryDek("user-1");
+    const oldRecovery = await generateRecoveryKey();
+    const wrapped = await wrapDekWithRecoveryKey(
+      dek.extractableDek,
+      oldRecovery.key,
+      recoveryAad
+    );
+    const newRecovery = await generateRecoveryKey();
+    const rewrapped = await rewrapDek(
+      wrapped.recoveryWrappedDek,
+      wrapped.recoveryIv,
+      oldRecovery.key,
+      recoveryAad,
+      newRecovery.key,
+      recoveryAad
+    );
+    const recovered = await unwrapDekWithRecoveryKey(
+      rewrapped.wrappedDek,
+      rewrapped.wrappedDekIv,
+      newRecovery.key,
+      recoveryAad
+    );
+    const verifier = await createVerifier(
+      dek.operationalDek,
+      AAD.vaultVerifier("user-1")
+    );
+
+    expect(await verifyDek(recovered, verifier, AAD.vaultVerifier("user-1"))).toBe(true);
+    expect(recovered.extractable).toBe(false);
+  }, 30_000);
+
   it("rejects weak KDF parameters and weak passwords", () => {
     expect(() => validateKdfParams({ ...params, iterations: 1_000 })).toThrow();
     expect(() => validateKdfParams({ ...params, iterations: 2_500_000 })).toThrow();
