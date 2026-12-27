@@ -73,6 +73,16 @@ export function vaultError(error: unknown): NextResponse {
   if (typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002") {
     return noStore(NextResponse.json({ error: "Conflict" }, { status: 409 }));
   }
+  // A deleted user leaves a valid JWT pointing at a missing row. Treat it as
+  // an expired session (P2025 update miss, P2003 foreign-key miss) instead of
+  // a server error so the client can prompt a fresh sign-in.
+  const prismaCode =
+    typeof error === "object" && error !== null ? (error as { code?: string }).code : undefined;
+  if (prismaCode === "P2025" || prismaCode === "P2003") {
+    return noStore(
+      NextResponse.json({ error: "Session expired. Sign in again." }, { status: 401 })
+    );
+  }
   console.error("Vault API error:", error instanceof Error ? error.message : "unknown");
   return noStore(NextResponse.json({ error: "Internal Server Error" }, { status: 500 }));
 }

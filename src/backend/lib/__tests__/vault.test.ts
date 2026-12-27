@@ -10,6 +10,7 @@ import {
   isPreviousWrapExpired,
   kdfMatches,
   validateKdf,
+  vaultError,
   verifyChallengeHmac,
   verifySignature,
   VaultValidationError,
@@ -71,5 +72,14 @@ describe("server vault helpers", () => {
   it("compares immutable KDF parameters", () => {
     expect(kdfMatches(kdf, kdf)).toBe(true);
     expect(kdfMatches(kdf, { ...kdf, salt: toBase64(new Uint8Array(32).fill(1)) })).toBe(false);
+  });
+
+  it("treats a missing user row as an expired session", () => {
+    const deletedUser = Object.assign(new Error("No record"), { code: "P2025" });
+    const foreignKeyMiss = Object.assign(new Error("Foreign key"), { code: "P2003" });
+
+    expect(vaultError(deletedUser).status).toBe(401);
+    expect(vaultError(foreignKeyMiss).status).toBe(401);
+    expect(vaultError(new Error("boom")).status).toBe(500);
   });
 });

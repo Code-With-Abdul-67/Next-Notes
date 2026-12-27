@@ -75,6 +75,12 @@ export async function PATCH(request: Request) {
       themeConfig: updated.themeConfig ? JSON.parse(updated.themeConfig) : null,
     });
   } catch (error) {
+    if (typeof error === "object" && error !== null && (error as { code?: string }).code === "P2025") {
+      return NextResponse.json(
+        { error: "Session expired. Sign in again." },
+        { status: 401 }
+      );
+    }
     console.error("Error updating user settings:", error);
     return NextResponse.json({ error: "Failed to update profile settings" }, { status: 500 });
   }
