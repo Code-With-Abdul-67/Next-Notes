@@ -19,7 +19,6 @@ export async function GET() {
       return noStore(
         NextResponse.json({
           hasVault: false,
-          migrationMode: process.env.VAULT_MIGRATION_MODE === "1",
         })
       );
     }

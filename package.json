@@ -11,8 +11,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "prisma migrate deploy",
-    "db:wipe-legacy": "node scripts/wipe-legacy-vault.mjs"
+    "db:migrate": "prisma migrate deploy"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",

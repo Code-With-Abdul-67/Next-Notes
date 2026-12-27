@@ -180,25 +180,7 @@ src/
 
 ## 🔁 Legacy vault migration
 
-The old server-side vault password is removed in stages. Take a verified backup before starting.
-
-1. Verify the baseline on a copy. On an existing pre-baseline database (tables present, no `_prisma_migrations`), mark the baseline applied:
-   `pnpm exec prisma migrate resolve --applied 20261223200000_baseline`
-   For a fresh empty database, skip the wipe and run `pnpm db:migrate` directly. Skip steps 1 and 2 entirely on a database already at M2.
-2. Apply only the vault metadata migration and record it, leaving the drop pending:
-   `pnpm exec prisma db execute --file prisma/migrations/20261223200100_vault_folders/migration.sql --schema prisma/schema.prisma`
-   `pnpm exec prisma migrate resolve --applied 20261223200100_vault_folders`
-   Then run `pnpm exec prisma migrate status`. It must list exactly two pending migrations, `20261224000000_drop_vault_password` and `20261224000100_otp_purposes`, and `User.vaultPassword` and `VerificationCode.code` must still exist. Stop if any is false.
-3. Set `VAULT_MIGRATION_MODE=1` and deploy the M4 app build. New vault setup returns 503. Keep the mode set until after step 7.
-4. Preview the wipe: `pnpm db:wipe-legacy --dry-run`. The output shows the database name and counts for v1, v1 unlocked, new-format, unknown, legacy password users, and Vault rows.
-5. Apply the wipe with the database name from step 4:
-   `VAULT_MIGRATION_MODE=1 pnpm db:wipe-legacy --apply --database=<name>`
-   If step 4 or 5 exits non-zero, stop. Exit 2 means a `Vault` row exists, exit 3 means a new-format note exists, exit 4 means an unknown locked/ciphertext row exists, and exit 5 means an apply guard failed. Do not apply the drop on an ad-hoc decision. If exit 2 or 3 confirms the new vault is already in use, skip the wipe and apply the drop at step 7 only after confirming zero confirmed-v1 rows and recording the decision.
-6. Deploy the M4 app build whose code no longer reads `User.vaultPassword` or `VerificationCode.code` (`rg "vaultPassword" src` returns only the wipe integration test; OTPs use `codeHash` and `purpose`), then re-run steps 4 and 5 immediately before the drop. The old app cannot serve after step 7.
-7. Apply both pending migrations: `pnpm db:migrate`. This applies `20261224000000_drop_vault_password` and `20261224000100_otp_purposes`. The OTP migration deletes legacy verification codes, so outstanding codes stop working.
-8. Unset `VAULT_MIGRATION_MODE`; verify `User` has no `vaultPassword`, `VerificationCode` has no `code` and has `codeHash`/`purpose`, and no non-v2 locked rows remain.
-
-The wipe deletes only confirmed legacy v1 rows: valid base64 of at least 44 bytes, no NXV header, and empty title/content. It also removes confirmed v1 rows that the legacy bin flow unlocked. It refuses if any `Vault` row, any new-format (NXV) note, or any unknown locked/ciphertext row exists. The apply step requires `VAULT_MIGRATION_MODE=1`, an explicit `--apply`, and a matching `--database`. Re-running is safe. The destructive wipe integration test runs only when `WIPE_INTEGRATION_DB` is set to a disposable URL; plain `pnpm test` skips it. The `20261224000100_otp_purposes` migration deletes legacy verification codes and drops `VerificationCode.code`; it is a breaking change for the old app.
+Removed. The app no longer has a legacy vault path, migration mode, or wipe script; the zero-knowledge vault is the only flow.
 
 ### Vercel builds
 
